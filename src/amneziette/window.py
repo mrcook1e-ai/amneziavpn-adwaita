@@ -1,4 +1,4 @@
-"""GTK4 + libadwaita main window."""
+"""GTK4 + libadwaita main window — cockpit-style dashboard."""
 from __future__ import annotations
 
 import threading
@@ -10,97 +10,158 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import log, store, tunnel
+from .cockpit import Cockpit
 from .prefs import ProfileDialog
 from .vpn_url import Profile, build_conf, decode
 
 
 def _iface_for(idx: int) -> str:
-    """Linux iface names are capped at 15 chars; use a stable short slot."""
     return f"awg{idx}"
 
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application):
-        super().__init__(application=app, title="Amneziette",
-                          default_width=560, default_height=680)
+        super().__init__(application=app, title="amneziette",
+                          default_width=1080, default_height=720)
 
         self.profiles: list[Profile] = store.load()
+        self.selected: int | None = 0 if self.profiles else None
 
+        self.toasts = Adw.ToastOverlay()
+        self.set_content(self.toasts)
+
+        self.split = Adw.NavigationSplitView()
+        self.split.set_min_sidebar_width(280)
+        self.split.set_max_sidebar_width(360)
+        self.split.set_sidebar_width_fraction(0.32)
+        self.toasts.set_child(self.split)
+
+        self.split.set_sidebar(self._build_sidebar())
+        self.split.set_content(self._build_content())
+
+        self._render_sidebar()
+        self._show_selected()
+
+    # ===== sidebar =====
+    def _build_sidebar(self) -> Adw.NavigationPage:
         toolbar = Adw.ToolbarView()
-
         header = Adw.HeaderBar()
+        header.set_title_widget(Gtk.Label(label="amneziette", css_classes=["title-4"]))
+
         add_btn = Gtk.Button.new_from_icon_name("list-add-symbolic")
         add_btn.set_tooltip_text("Import vpn:// key")
         add_btn.connect("clicked", self._on_import_clicked)
         header.pack_start(add_btn)
+
+        menu_btn = Gtk.MenuButton(icon_name="view-more-symbolic")
+        menu_model = Adw.PreferencesPage()  # placeholder for future actions
+        del menu_model
+        header.pack_end(menu_btn)
+
         toolbar.add_top_bar(header)
 
-        self.toasts = Adw.ToastOverlay()
-        self.set_content(self.toasts)
-        self.toasts.set_child(toolbar)
+        self._sidebar_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE,
+                                            css_classes=["navigation-sidebar"])
+        self._sidebar_list.connect("row-activated", self._on_sidebar_activate)
 
-        self.status_page = Adw.StatusPage(
-            icon_name="network-vpn-symbolic",
-            title="No profiles yet",
-            description="Click + and paste a vpn://… key",
-        )
+        sw = Gtk.ScrolledWindow(child=self._sidebar_list, vexpand=True,
+                                  hscrollbar_policy=Gtk.PolicyType.NEVER)
+        toolbar.set_content(sw)
+        return Adw.NavigationPage(child=toolbar, title="Servers")
 
-        self.list_box = Gtk.ListBox(
-            selection_mode=Gtk.SelectionMode.NONE,
-            css_classes=["boxed-list"],
-        )
-        list_clamp = Adw.Clamp(maximum_size=520, child=self.list_box,
-                                margin_top=12, margin_bottom=12,
-                                margin_start=12, margin_end=12)
-
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        self.stack.add_named(self.status_page, "empty")
-        self.stack.add_named(list_clamp, "list")
-        toolbar.set_content(self.stack)
-
-        self._render_profiles()
-
-    # ------------- rendering -------------
-    def _render_profiles(self) -> None:
-        child = self.list_box.get_first_child()
+    def _render_sidebar(self) -> None:
+        # clear
+        child = self._sidebar_list.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()
-            self.list_box.remove(child)
+            self._sidebar_list.remove(child)
             child = nxt
 
-        if not self.profiles:
-            self.stack.set_visible_child_name("empty")
-            return
-
-        self.stack.set_visible_child_name("list")
         for idx, p in enumerate(self.profiles):
-            self.list_box.append(self._row_for(idx, p))
+            self._sidebar_list.append(self._sidebar_row(idx, p))
 
-    def _row_for(self, idx: int, p: Profile) -> Adw.ActionRow:
-        row = Adw.ActionRow(title=p.name,
-                             subtitle=f"{p.host_port()} · {p.split_mode}")
-        iface = _iface_for(idx)
+        if self.selected is not None:
+            row = self._sidebar_list.get_row_at_index(self.selected)
+            if row:
+                self._sidebar_list.select_row(row)
 
-        is_active = tunnel.is_up(iface)
-        switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=is_active, state=is_active)
-        switch.connect("state-set", self._on_toggle, iface, p)
-        row.add_suffix(switch)
+    def _sidebar_row(self, idx: int, p: Profile) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow(css_classes=["amz-server-row"])
 
-        edit_btn = Gtk.Button(icon_name="document-edit-symbolic",
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        # status dot
+        dot = Gtk.Box(css_classes=["amz-dot"])
+        dot.add_css_class("up" if tunnel.is_up(_iface_for(idx)) else "down")
+        dot.set_valign(Gtk.Align.CENTER)
+        box.append(dot)
+
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        name = Gtk.Label(label=p.name, xalign=0, css_classes=["amz-server-name"])
+        host = Gtk.Label(label=p.host_port(), xalign=0, css_classes=["amz-server-host"])
+        name.set_ellipsize(3)  # END
+        host.set_ellipsize(3)
+        text.append(name)
+        text.append(host)
+        box.append(text)
+
+        del_btn = Gtk.Button(icon_name="user-trash-symbolic",
                                valign=Gtk.Align.CENTER, css_classes=["flat"])
-        edit_btn.set_tooltip_text("Edit profile")
-        edit_btn.connect("clicked", self._on_edit, idx, iface)
-        row.add_suffix(edit_btn)
+        del_btn.set_tooltip_text("Delete")
+        del_btn.connect("clicked", self._on_delete, idx)
+        box.append(del_btn)
 
-        delete_btn = Gtk.Button(icon_name="user-trash-symbolic",
-                                 valign=Gtk.Align.CENTER, css_classes=["flat"])
-        delete_btn.set_tooltip_text("Delete")
-        delete_btn.connect("clicked", self._on_delete, idx)
-        row.add_suffix(delete_btn)
-
+        row.set_child(box)
+        row._idx = idx  # type: ignore[attr-defined]
         return row
 
-    # ------------- actions -------------
+    def _on_sidebar_activate(self, _list, row: Gtk.ListBoxRow) -> None:
+        idx = getattr(row, "_idx", None)
+        if idx is None:
+            return
+        self.selected = idx
+        self._show_selected()
+
+    # ===== content =====
+    def _build_content(self) -> Adw.NavigationPage:
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        toolbar.add_top_bar(header)
+
+        self._content_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self._empty = Adw.StatusPage(
+            icon_name="network-vpn-symbolic",
+            title="No tunnel selected",
+            description="Import a vpn://… key or pick a server on the left",
+        )
+        self._content_stack.add_named(self._empty, "empty")
+        toolbar.set_content(self._content_stack)
+
+        self._cockpit: Cockpit | None = None
+        return Adw.NavigationPage(child=toolbar, title="Tunnel")
+
+    def _show_selected(self) -> None:
+        if self.selected is None or not self.profiles:
+            self._content_stack.set_visible_child_name("empty")
+            return
+
+        idx = self.selected
+        p = self.profiles[idx]
+        iface = _iface_for(idx)
+
+        if self._cockpit is None:
+            self._cockpit = Cockpit(p, iface,
+                                       on_toggle=lambda state: self._toggle(idx, iface, p, state),
+                                       on_edit=lambda: self._on_edit(idx, iface))
+            sw = Gtk.ScrolledWindow(child=self._cockpit, vexpand=True)
+            self._content_stack.add_named(sw, "cockpit")
+        else:
+            self._cockpit.set_profile(p, iface)
+            self._cockpit.on_toggle = lambda state: self._toggle(idx, iface, p, state)
+            self._cockpit.on_edit = lambda: self._on_edit(idx, iface)
+
+        self._content_stack.set_visible_child_name("cockpit")
+
+    # ===== actions =====
     def _on_import_clicked(self, _btn) -> None:
         dialog = Adw.AlertDialog(heading="Import VPN key",
                                   body="Paste your vpn://… connection key:")
@@ -129,7 +190,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.profiles.append(profile)
         store.save(self.profiles)
         log.info("import.ok", profile=profile.name, host=profile.host_port())
-        self._render_profiles()
+        self.selected = len(self.profiles) - 1
+        self._render_sidebar()
+        self._show_selected()
         self._toast(f"Imported “{profile.name}”")
 
     def _on_delete(self, _btn, idx: int) -> None:
@@ -145,16 +208,22 @@ class MainWindow(Adw.ApplicationWindow):
         del self.profiles[idx]
         store.save(self.profiles)
         log.info("profile.delete", profile=name)
-        self._render_profiles()
+        if not self.profiles:
+            self.selected = None
+        else:
+            self.selected = min(idx, len(self.profiles) - 1)
+        self._render_sidebar()
+        self._show_selected()
 
-    def _on_edit(self, _btn, idx: int, iface: str) -> None:
+    def _on_edit(self, idx: int, iface: str) -> None:
         if not (0 <= idx < len(self.profiles)):
             return
         was_up = tunnel.is_up(iface)
 
         def on_save(p: Profile) -> None:
             store.save(self.profiles)
-            self._render_profiles()
+            self._render_sidebar()
+            self._show_selected()
             self._toast(f"Saved “{p.name}”")
             if was_up:
                 self._reapply(iface, p)
@@ -163,7 +232,6 @@ class MainWindow(Adw.ApplicationWindow):
         dlg.present(self)
 
     def _reapply(self, iface: str, p: Profile) -> None:
-        """Reload the tunnel with a new conf without dropping connectivity for long."""
         def worker():
             err = None
             try:
@@ -175,8 +243,7 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(lambda: (self._toast("Reconnected" if not err else f"Reconnect failed: {err}"), False))
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_toggle(self, switch: Gtk.Switch, state: bool, iface: str, p: Profile) -> bool:
-        switch.set_sensitive(False)
+    def _toggle(self, idx: int, iface: str, p: Profile, state: bool) -> None:
         log.info("toggle", iface=iface, on=state, profile=p.name)
 
         def worker():
@@ -192,20 +259,19 @@ class MainWindow(Adw.ApplicationWindow):
                 log.error("toggle.fail", iface=iface, on=state, error=err)
 
             def done():
-                switch.set_sensitive(True)
                 if err:
-                    switch.set_state(not state)
                     self._toast(f"{'Connect' if state else 'Disconnect'} failed: {err}")
                 else:
-                    switch.set_state(state)
                     self._toast("Connected" if state else "Disconnected")
+                self._render_sidebar()
+                if self._cockpit:
+                    self._cockpit._refresh_state()
                 return False
 
             GLib.idle_add(done)
 
         threading.Thread(target=worker, daemon=True).start()
-        return True  # state is set asynchronously via set_state()
 
-    # ------------- helpers -------------
+    # ===== helpers =====
     def _toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=text, timeout=2))
