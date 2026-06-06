@@ -9,23 +9,24 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import store, tunnel
-from .vpn_url import Profile, decode, effective_conf
+from . import log, store, tunnel
+from .prefs import ProfileDialog
+from .vpn_url import Profile, build_conf, decode
 
-def _iface_for(name: str, idx: int) -> str:
+
+def _iface_for(idx: int) -> str:
     """Linux iface names are capped at 15 chars; use a stable short slot."""
     return f"awg{idx}"
 
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application):
-        super().__init__(application=app, title="Amneziette", default_width=520, default_height=620)
+        super().__init__(application=app, title="Amneziette",
+                          default_width=560, default_height=680)
 
         self.profiles: list[Profile] = store.load()
-        self.active_iface: str | None = None
 
         toolbar = Adw.ToolbarView()
-        self.set_content(toolbar)
 
         header = Adw.HeaderBar()
         add_btn = Gtk.Button.new_from_icon_name("list-add-symbolic")
@@ -33,6 +34,10 @@ class MainWindow(Adw.ApplicationWindow):
         add_btn.connect("clicked", self._on_import_clicked)
         header.pack_start(add_btn)
         toolbar.add_top_bar(header)
+
+        self.toasts = Adw.ToastOverlay()
+        self.set_content(self.toasts)
+        self.toasts.set_child(toolbar)
 
         self.status_page = Adw.StatusPage(
             icon_name="network-vpn-symbolic",
@@ -44,8 +49,9 @@ class MainWindow(Adw.ApplicationWindow):
             selection_mode=Gtk.SelectionMode.NONE,
             css_classes=["boxed-list"],
         )
-        list_clamp = Adw.Clamp(maximum_size=480, child=self.list_box, margin_top=12,
-                                margin_bottom=12, margin_start=12, margin_end=12)
+        list_clamp = Adw.Clamp(maximum_size=520, child=self.list_box,
+                                margin_top=12, margin_bottom=12,
+                                margin_start=12, margin_end=12)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(self.status_page, "empty")
@@ -71,17 +77,24 @@ class MainWindow(Adw.ApplicationWindow):
             self.list_box.append(self._row_for(idx, p))
 
     def _row_for(self, idx: int, p: Profile) -> Adw.ActionRow:
-        row = Adw.ActionRow(title=p.name, subtitle=f"{p.host}:{p.port}")
-        iface = _iface_for(p.name, idx)
+        row = Adw.ActionRow(title=p.name,
+                             subtitle=f"{p.host_port()} · {p.split_mode}")
+        iface = _iface_for(idx)
 
         is_active = tunnel.is_up(iface)
-        switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=is_active)
+        switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=is_active, state=is_active)
         switch.connect("state-set", self._on_toggle, iface, p)
         row.add_suffix(switch)
 
+        edit_btn = Gtk.Button(icon_name="document-edit-symbolic",
+                               valign=Gtk.Align.CENTER, css_classes=["flat"])
+        edit_btn.set_tooltip_text("Edit profile")
+        edit_btn.connect("clicked", self._on_edit, idx, iface)
+        row.add_suffix(edit_btn)
+
         delete_btn = Gtk.Button(icon_name="user-trash-symbolic",
-                                 valign=Gtk.Align.CENTER,
-                                 css_classes=["flat"])
+                                 valign=Gtk.Align.CENTER, css_classes=["flat"])
+        delete_btn.set_tooltip_text("Delete")
         delete_btn.connect("clicked", self._on_delete, idx)
         row.add_suffix(delete_btn)
 
@@ -100,7 +113,7 @@ class MainWindow(Adw.ApplicationWindow):
         dialog.connect("response", self._on_import_response, entry)
         dialog.present(self)
 
-    def _on_import_response(self, dialog, response: str, entry: Gtk.Entry) -> None:
+    def _on_import_response(self, _dialog, response: str, entry: Gtk.Entry) -> None:
         if response != "import":
             return
         text = entry.get_text().strip()
@@ -110,34 +123,73 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             profile = decode(text)
         except Exception as exc:  # noqa: BLE001
+            log.error("import.fail", error=str(exc))
             self._toast(f"Decode failed: {exc}")
             return
         self.profiles.append(profile)
         store.save(self.profiles)
+        log.info("import.ok", profile=profile.name, host=profile.host_port())
         self._render_profiles()
         self._toast(f"Imported “{profile.name}”")
 
     def _on_delete(self, _btn, idx: int) -> None:
-        if 0 <= idx < len(self.profiles):
-            del self.profiles[idx]
+        if not (0 <= idx < len(self.profiles)):
+            return
+        name = self.profiles[idx].name
+        iface = _iface_for(idx)
+        if tunnel.is_up(iface):
+            try:
+                tunnel.down(iface)
+            except Exception:  # noqa: BLE001
+                pass
+        del self.profiles[idx]
+        store.save(self.profiles)
+        log.info("profile.delete", profile=name)
+        self._render_profiles()
+
+    def _on_edit(self, _btn, idx: int, iface: str) -> None:
+        if not (0 <= idx < len(self.profiles)):
+            return
+        was_up = tunnel.is_up(iface)
+
+        def on_save(p: Profile) -> None:
             store.save(self.profiles)
             self._render_profiles()
+            self._toast(f"Saved “{p.name}”")
+            if was_up:
+                self._reapply(iface, p)
+
+        dlg = ProfileDialog(self.profiles[idx], on_save, connected=was_up)
+        dlg.present(self)
+
+    def _reapply(self, iface: str, p: Profile) -> None:
+        """Reload the tunnel with a new conf without dropping connectivity for long."""
+        def worker():
+            err = None
+            try:
+                tunnel.down(iface)
+                tunnel.install_conf(iface, build_conf(p))
+                tunnel.up(iface)
+            except Exception as exc:  # noqa: BLE001
+                err = str(exc)
+            GLib.idle_add(lambda: (self._toast("Reconnected" if not err else f"Reconnect failed: {err}"), False))
+        threading.Thread(target=worker, daemon=True).start()
 
     def _on_toggle(self, switch: Gtk.Switch, state: bool, iface: str, p: Profile) -> bool:
         switch.set_sensitive(False)
-        print(f"[toggle] iface={iface} -> {state}")
+        log.info("toggle", iface=iface, on=state, profile=p.name)
 
         def worker():
             err: str | None = None
             try:
                 if state:
-                    tunnel.install_conf(iface, effective_conf(p))
+                    tunnel.install_conf(iface, build_conf(p))
                     tunnel.up(iface)
                 else:
                     tunnel.down(iface)
             except Exception as exc:  # noqa: BLE001
                 err = str(exc)
-                print(f"[toggle] ERROR: {exc}")
+                log.error("toggle.fail", iface=iface, on=state, error=err)
 
             def done():
                 switch.set_sensitive(True)
@@ -152,11 +204,8 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(done)
 
         threading.Thread(target=worker, daemon=True).start()
-        return True  # we set state asynchronously via set_state()
+        return True  # state is set asynchronously via set_state()
 
     # ------------- helpers -------------
     def _toast(self, text: str) -> None:
-        overlay = self.get_content()
-        # ToolbarView doesn't host toasts directly; pop simple AlertDialog for now.
-        # TODO: wrap content into Adw.ToastOverlay for nicer UX.
-        print(f"[toast] {text}")
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=2))

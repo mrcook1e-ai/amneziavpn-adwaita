@@ -1,9 +1,9 @@
 """Profile storage. JSON on disk under XDG_CONFIG_HOME/amneziette/."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
-from dataclasses import asdict
 from pathlib import Path
 
 from .vpn_url import Profile
@@ -25,13 +25,17 @@ def load() -> list[Profile]:
     if not p.exists():
         return []
     raw = json.loads(p.read_text())
-    out = []
+    fields = {f.name for f in dataclasses.fields(Profile)}
+    out: list[Profile] = []
     for d in raw:
-        # backward-compat: tuple vs list for dns
-        d["dns"] = tuple(d.get("dns", ("1.1.1.1", "")))
-        out.append(Profile(**d))
+        # forward-compat: drop unknown keys; back-compat: provide defaults for missing ones.
+        clean = {k: v for k, v in d.items() if k in fields}
+        if "dns" in clean:
+            clean["dns"] = tuple(clean["dns"])
+        out.append(Profile(**clean))
     return out
 
 
 def save(profiles: list[Profile]) -> None:
-    _path().write_text(json.dumps([asdict(p) for p in profiles], indent=2, ensure_ascii=False))
+    _path().write_text(json.dumps([dataclasses.asdict(p) for p in profiles],
+                                    indent=2, ensure_ascii=False))
