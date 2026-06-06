@@ -13,6 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import log
+from .obfuscation import gen_cfg
 from .vpn_url import Profile
 
 DNS_PRESETS = [
@@ -118,39 +119,155 @@ class ProfileDialog(Adw.PreferencesDialog):
     # ------------- Obfuscation -------------
     def _page_obfuscation(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="Obfuscation", icon_name="security-medium-symbolic")
+
+        # ── Generator ────────────────────────────────────────────────────
+        grp_gen = Adw.PreferencesGroup(
+            title="Parameter generator",
+            description="Roll a fresh, protocol-valid obfuscation profile. "
+                        "AWG 1.0 = no CPS (I1–I5). AWG 1.5/2.0 supports CPS chains.",
+        )
+        self._w_awg_ver = Adw.ComboRow(title="AmneziaWG version")
+        ver_model = Gtk.StringList.new(["1.0", "1.5", "2.0"])
+        self._w_awg_ver.set_model(ver_model)
+        self._w_awg_ver.set_selected({"1.0": 0, "1.5": 1, "2.0": 2}.get(
+            self.profile.awg_version, 2))
+        grp_gen.add(self._w_awg_ver)
+
+        self._w_intensity = Adw.ComboRow(title="Intensity",
+                                           subtitle="Higher = larger / more frequent junk")
+        self._w_intensity.set_model(Gtk.StringList.new(["low", "medium", "high"]))
+        self._w_intensity.set_selected({"low": 0, "medium": 1, "high": 2}.get(
+            self.profile.intensity, 1))
+        grp_gen.add(self._w_intensity)
+
+        self._w_router = Adw.SwitchRow(
+            title="Router / low-power mode",
+            subtitle="Tight caps for NanoPi / Keenetic / OpenWrt; disables I2–I5",
+        )
+        self._w_router.set_active(self.profile.router_mode)
+        grp_gen.add(self._w_router)
+
+        btn_row = Adw.ActionRow(title="Generate parameters",
+                                 subtitle="Fills all fields below with a fresh set")
+        gen_btn = Gtk.Button(label="Generate", valign=Gtk.Align.CENTER,
+                               css_classes=["suggested-action", "pill"])
+        gen_btn.connect("clicked", lambda _b: self._on_generate())
+        btn_row.add_suffix(gen_btn)
+        grp_gen.add(btn_row)
+
+        reset_row = Adw.ActionRow(title="Reset to server defaults",
+                                    subtitle="Clears all overrides; profile uses values from vpn:// key")
+        reset_btn = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER,
+                                 css_classes=["destructive-action", "pill"])
+        reset_btn.connect("clicked", lambda _b: self._on_reset())
+        reset_row.add_suffix(reset_btn)
+        grp_gen.add(reset_row)
+        page.add(grp_gen)
+
+        # ── Junk train ───────────────────────────────────────────────────
         grp_j = Adw.PreferencesGroup(title="Junk packets (Jc/Jmin/Jmax)",
                                       description="Random padding inserted into handshakes")
         jc_row, self._w_jc = _spin_row("Jc — junk packets count",
-                                         "Number of junk packets per handshake",
+                                         "Number of junk packets per handshake (≥4 for AWG 1.0)",
                                          self.profile.jc, 0, 128)
         grp_j.add(jc_row)
         jmin_row, self._w_jmin = _spin_row("Jmin", "Minimum junk packet size",
                                               self.profile.jmin, 0, 1280)
         grp_j.add(jmin_row)
-        jmax_row, self._w_jmax = _spin_row("Jmax", "Maximum junk packet size",
+        jmax_row, self._w_jmax = _spin_row("Jmax", "Maximum junk packet size (Jmax > Jmin + 64; >81 for AWG 1.0)",
                                               self.profile.jmax, 0, 1280)
         grp_j.add(jmax_row)
         page.add(grp_j)
 
-        grp_s = Adw.PreferencesGroup(title="Init headers (S1/S2)",
-                                      description="Extra random prefix lengths")
-        s1_row, self._w_s1 = _spin_row("S1", "Bytes prepended to first init packet",
+        # ── S1–S4 ────────────────────────────────────────────────────────
+        grp_s = Adw.PreferencesGroup(
+            title="Init headers (S1–S4)",
+            description="Packet-size randomization. Rules: S1+56 ≠ S2, S1+56 ≠ S3, "
+                        "S2+92 ≠ S3, S4 ≤ 32 recommended.",
+        )
+        s1_row, self._w_s1 = _spin_row("S1", "Handshake init padding",
                                          self.profile.s1, 0, 1280)
         grp_s.add(s1_row)
-        s2_row, self._w_s2 = _spin_row("S2", "Bytes prepended to second init packet",
+        s2_row, self._w_s2 = _spin_row("S2", "Handshake response padding",
                                          self.profile.s2, 0, 1280)
         grp_s.add(s2_row)
+        s3_row, self._w_s3 = _spin_row("S3", "Cookie reply padding (AWG 2.0)",
+                                         self.profile.s3, 0, 1132)
+        grp_s.add(s3_row)
+        s4_row, self._w_s4 = _spin_row("S4", "Transport data padding (AWG 2.0, ≤32 recommended)",
+                                         self.profile.s4, 0, 128)
+        grp_s.add(s4_row)
         page.add(grp_s)
 
-        grp_h = Adw.PreferencesGroup(title="Header magics (H1–H4)",
-                                      description="Replaces standard WireGuard packet headers")
-        h1_row, self._w_h1 = _spin_row("H1", "Init magic",        self.profile.h1, 0, 2**32 - 1)
-        h2_row, self._w_h2 = _spin_row("H2", "Response magic",    self.profile.h2, 0, 2**32 - 1)
-        h3_row, self._w_h3 = _spin_row("H3", "Cookie magic",      self.profile.h3, 0, 2**32 - 1)
-        h4_row, self._w_h4 = _spin_row("H4", "Transport magic",   self.profile.h4, 0, 2**32 - 1)
-        grp_h.add(h1_row); grp_h.add(h2_row); grp_h.add(h3_row); grp_h.add(h4_row)
+        # ── H1–H4 (entries — AWG 2.0 supports "start-end" ranges) ───────
+        grp_h = Adw.PreferencesGroup(
+            title="Header magics (H1–H4)",
+            description="Replaces standard WireGuard packet headers. "
+                        "AWG 2.0 accepts ranges like 100000000-150000000.",
+        )
+        self._w_h1 = _entry_row("H1 — init magic",        self.profile.h1 or "")
+        self._w_h2 = _entry_row("H2 — response magic",    self.profile.h2 or "")
+        self._w_h3 = _entry_row("H3 — cookie magic",      self.profile.h3 or "")
+        self._w_h4 = _entry_row("H4 — transport magic",   self.profile.h4 or "")
+        grp_h.add(self._w_h1); grp_h.add(self._w_h2)
+        grp_h.add(self._w_h3); grp_h.add(self._w_h4)
         page.add(grp_h)
+
+        # ── CPS chain I1–I5 ─────────────────────────────────────────────
+        grp_i = Adw.PreferencesGroup(
+            title="CPS chain (I1–I5)",
+            description="Custom Packet Signatures. AWG 1.5 / 2.0 only. "
+                        "Format: <b 0xHEX><r N><rc N><c><t><rd N>",
+        )
+        self._w_i1 = _entry_row("I1", self.profile.i1 or "")
+        self._w_i2 = _entry_row("I2", self.profile.i2 or "")
+        self._w_i3 = _entry_row("I3", self.profile.i3 or "")
+        self._w_i4 = _entry_row("I4", self.profile.i4 or "")
+        self._w_i5 = _entry_row("I5", self.profile.i5 or "")
+        grp_i.add(self._w_i1); grp_i.add(self._w_i2); grp_i.add(self._w_i3)
+        grp_i.add(self._w_i4); grp_i.add(self._w_i5)
+        page.add(grp_i)
         return page
+
+    # ------------- generator actions -------------
+    def _on_generate(self) -> None:
+        versions = ["1.0", "1.5", "2.0"]
+        intensities = ["low", "medium", "high"]
+        ver = versions[self._w_awg_ver.get_selected()]
+        intensity = intensities[self._w_intensity.get_selected()]
+        router = self._w_router.get_active()
+        mtu = int(self._w_mtu.get_value()) or 1280
+        junk_level = int(self._w_jc.get_value()) or 5
+
+        g = gen_cfg(version=ver, intensity=intensity, mtu=mtu,
+                    junk_level=junk_level, router_mode=router)
+
+        self._w_jc.set_value(g.jc)
+        self._w_jmin.set_value(g.jmin)
+        self._w_jmax.set_value(g.jmax)
+        self._w_s1.set_value(g.s1)
+        self._w_s2.set_value(g.s2)
+        self._w_s3.set_value(g.s3)
+        self._w_s4.set_value(g.s4)
+        # AWG 2.0 = ranges; 1.x = single ints (still stored as string in conf)
+        if ver == "2.0":
+            self._w_h1.set_text(g.h1); self._w_h2.set_text(g.h2)
+            self._w_h3.set_text(g.h3); self._w_h4.set_text(g.h4)
+        else:
+            self._w_h1.set_text(str(g.h1s)); self._w_h2.set_text(str(g.h2s))
+            self._w_h3.set_text(str(g.h3s)); self._w_h4.set_text(str(g.h4s))
+        self._w_i1.set_text(g.i1); self._w_i2.set_text(g.i2)
+        self._w_i3.set_text(g.i3); self._w_i4.set_text(g.i4); self._w_i5.set_text(g.i5)
+        log.info("obf.generate", version=ver, intensity=intensity, router=router)
+
+    def _on_reset(self) -> None:
+        for w in (self._w_jc, self._w_jmin, self._w_jmax,
+                  self._w_s1, self._w_s2, self._w_s3, self._w_s4):
+            w.set_value(0)
+        for w in (self._w_h1, self._w_h2, self._w_h3, self._w_h4,
+                  self._w_i1, self._w_i2, self._w_i3, self._w_i4, self._w_i5):
+            w.set_text("")
+        log.info("obf.reset")
 
     # ------------- Routing / split tunnel -------------
     def _page_routing(self) -> Adw.PreferencesPage:
@@ -265,24 +382,42 @@ class ProfileDialog(Adw.PreferencesDialog):
             v = int(sb.get_value())
             return v if v != 0 else None
 
+        def _opt_str(e: Adw.EntryRow) -> str | None:
+            v = e.get_text().strip()
+            return v or None
+
         p.name = self._w_name.get_text().strip() or p.name
         p.host = self._w_host.get_text().strip() or p.host
         p.port = int(self._w_port.get_value())
         p.dns = (self._w_dns1.get_text().strip(), self._w_dns2.get_text().strip())
         p.mtu = int(self._w_mtu.get_value())
         p.persistent_keepalive = int(self._w_ka.get_value())
+
+        # Generator metadata
+        p.awg_version = ["1.0", "1.5", "2.0"][self._w_awg_ver.get_selected()]  # type: ignore[assignment]
+        p.intensity = ["low", "medium", "high"][self._w_intensity.get_selected()]  # type: ignore[assignment]
+        p.router_mode = self._w_router.get_active()
+
         p.jc = _opt_int(self._w_jc)
         p.jmin = _opt_int(self._w_jmin)
         p.jmax = _opt_int(self._w_jmax)
         p.s1 = _opt_int(self._w_s1)
         p.s2 = _opt_int(self._w_s2)
-        p.h1 = _opt_int(self._w_h1)
-        p.h2 = _opt_int(self._w_h2)
-        p.h3 = _opt_int(self._w_h3)
-        p.h4 = _opt_int(self._w_h4)
+        p.s3 = _opt_int(self._w_s3)
+        p.s4 = _opt_int(self._w_s4)
+        p.h1 = _opt_str(self._w_h1)
+        p.h2 = _opt_str(self._w_h2)
+        p.h3 = _opt_str(self._w_h3)
+        p.h4 = _opt_str(self._w_h4)
+        p.i1 = _opt_str(self._w_i1)
+        p.i2 = _opt_str(self._w_i2)
+        p.i3 = _opt_str(self._w_i3)
+        p.i4 = _opt_str(self._w_i4)
+        p.i5 = _opt_str(self._w_i5)
 
         buf = self._w_list.get_buffer()
         p.split_list = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
 
-        log.info("profile.edit", profile=p.name, split_mode=p.split_mode)
+        log.info("profile.edit", profile=p.name, split_mode=p.split_mode,
+                  awg_version=p.awg_version)
         self.on_save(p)
