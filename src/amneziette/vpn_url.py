@@ -15,8 +15,6 @@ from typing import Literal
 
 
 SplitMode = Literal["all", "whitelist", "blacklist"]
-AwgVersion = Literal["1.0", "1.5", "2.0"]
-Intensity = Literal["low", "medium", "high"]
 
 
 @dataclass
@@ -37,23 +35,10 @@ class Profile:
     jmax: int | None = None
     s1: int | None = None
     s2: int | None = None
-    s3: int | None = None
-    s4: int | None = None
-    h1: str | None = None                 # str — AWG 2.0 supports "start-end" ranges
-    h2: str | None = None
-    h3: str | None = None
-    h4: str | None = None
-    # CPS chain (AWG 1.5 / 2.0 only)
-    i1: str | None = None
-    i2: str | None = None
-    i3: str | None = None
-    i4: str | None = None
-    i5: str | None = None
-
-    # ---- generator metadata (for "regenerate" + UI hints) ----
-    awg_version: AwgVersion = "2.0"
-    intensity: Intensity = "medium"
-    router_mode: bool = False
+    h1: int | None = None
+    h2: int | None = None
+    h3: int | None = None
+    h4: int | None = None
 
     # ---- routing / split tunnel ----
     split_mode: SplitMode = "all"
@@ -67,12 +52,8 @@ class Profile:
 def decode(url: str) -> Profile:
     payload = url.removeprefix("vpn://")
     raw = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
-    try:
-        struct.unpack(">I", raw[:4])
-        root = json.loads(zlib.decompress(raw[4:]))
-    except (zlib.error, json.JSONDecodeError):
-        # Fallback for legacy uncompressed format: base64(JSON) without header.
-        root = json.loads(raw)
+    struct.unpack(">I", raw[:4])
+    root = json.loads(zlib.decompress(raw[4:]))
 
     awg = root["containers"][0]["awg"]
     last = awg["last_config"]
@@ -144,14 +125,11 @@ def build_conf(p: Profile) -> str:
         conf = _set_iface_field(conf, _MTU, f"MTU = {p.mtu}")
 
     # ---- Obfuscation (AmneziaWG fields live in [Interface]) ----
-    obf: dict[str, object] = {
-        "Jc": p.jc, "Jmin": p.jmin, "Jmax": p.jmax,
-        "S1": p.s1, "S2": p.s2, "S3": p.s3, "S4": p.s4,
-        "H1": p.h1, "H2": p.h2, "H3": p.h3, "H4": p.h4,
-        "I1": p.i1, "I2": p.i2, "I3": p.i3, "I4": p.i4, "I5": p.i5,
-    }
+    obf = {"Jc": p.jc, "Jmin": p.jmin, "Jmax": p.jmax,
+           "S1": p.s1, "S2": p.s2,
+           "H1": p.h1, "H2": p.h2, "H3": p.h3, "H4": p.h4}
     for key, val in obf.items():
-        if val is None or val == "":
+        if val is None:
             continue
         line = f"{key} = {val}"
         per_key = re.compile(rf"^\s*{key}\s*=.*$", re.MULTILINE)
