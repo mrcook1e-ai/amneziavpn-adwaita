@@ -1,0 +1,15 @@
+#!/bin/bash
+# One-shot system install: helper binary + polkit policy.
+# Run once with sudo. After this the GUI works without password prompts.
+set -e
+
+cd "$(dirname "$0")"
+
+install -D -m 0755 -o root -g root helper/amneziette-helper /usr/local/bin/amneziette-helper
+install -D -m 0644 -o root -g root data/org.mrcook1e.amneziette.policy /usr/share/polkit-1/actions/org.mrcook1e.amneziette.policy
+
+echo "Installed:"
+echo "  /usr/local/bin/amneziette-helper"
+echo "  /usr/share/polkit-1/actions/org.mrcook1e.amneziette.policy"
+echo
+echo "Polkit picks up the new action automatically; no service restart needed."

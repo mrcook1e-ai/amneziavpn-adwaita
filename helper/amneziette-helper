@@ -1,0 +1,50 @@
+#!/bin/bash
+# Privileged helper for amneziette. Invoked via pkexec — runs as root.
+# Validates input and proxies to awg-quick / writes the .conf into /etc/.
+set -euo pipefail
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
+
+CONF_DIR=/etc/amnezia/amneziawg
+
+die() { echo "amneziette-helper: $*" >&2; exit 2; }
+validate_iface() {
+    [[ "$1" =~ ^[a-zA-Z0-9_-]{1,15}$ ]] || die "invalid interface name: $1"
+}
+
+cmd="${1:-}"
+iface="${2:-}"
+
+[[ -n "$cmd" && -n "$iface" ]] || die "usage: $0 {install|up|down|status} <iface>"
+validate_iface "$iface"
+
+case "$cmd" in
+    install)
+        # .conf content is piped on stdin. We deliberately do not accept a
+        # path argument to avoid TOCTOU on a user-writable file.
+        mkdir -p "$CONF_DIR"
+        umask 077
+        tmp="$CONF_DIR/.$iface.conf.tmp"
+        cat > "$tmp"
+        mv -f "$tmp" "$CONF_DIR/$iface.conf"
+        chown root:root "$CONF_DIR/$iface.conf"
+        chmod 600 "$CONF_DIR/$iface.conf"
+        ;;
+    up)
+        exec awg-quick up "$iface"
+        ;;
+    down)
+        exec awg-quick down "$iface"
+        ;;
+    status)
+        if ip -j link show "$iface" >/dev/null 2>&1; then
+            echo "up"
+        else
+            echo "down"
+        fi
+        ;;
+    *)
+        die "unknown command: $cmd"
+        ;;
+esac
