@@ -11,7 +11,7 @@
     <message>Authentication is required to manage an AmneziaWG tunnel</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
-      <allow_inactive>auth_admin</allow_inactive>
+      <allow_inactive>yes</allow_inactive>
       <allow_active>yes</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/amneziette-helper</annotate>
