@@ -4,7 +4,10 @@
 set -euo pipefail
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export PATH WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
+export PATH
+# Используем ядерный модуль amneziawg — НЕ форсируем userspace amneziawg-go.
+# Если модуль ещё не загружен — грузим его.
+modprobe amneziawg 2>/dev/null || true
 
 CONF_DIR=/etc/amnezia/amneziawg
 
