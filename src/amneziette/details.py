@@ -9,7 +9,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from .vpn_url import Profile, parse_conf_fields
 
@@ -58,7 +58,9 @@ def _truncate(s: str, max_len: int = 44) -> str:
 def _value_row(title: str, value: str, truncate: bool = False) -> Adw.ActionRow:
     row = Adw.ActionRow(title=title)
     row.add_css_class("amz-mono-row")
-    row.set_subtitle((_truncate(value) if truncate else value) or "—")
+    display = (_truncate(value) if truncate else value) or "—"
+    # escape < > & so GTK doesn't try to parse AWG field values as Pango markup
+    row.set_subtitle(GLib.markup_escape_text(display))
     row.set_subtitle_selectable(True)
     row.set_activatable(False)
     return row
@@ -130,11 +132,13 @@ class DetailsPage(Gtk.Box):
         for key, _label in _IFACE_FIELDS:
             val = fields.get(key, "")
             row = self._iface_rows[key]
-            row.set_subtitle((_truncate(val) if key in _TRUNCATE_KEYS else val) or "—")
+            display = (_truncate(val) if key in _TRUNCATE_KEYS else val) or "—"
+            row.set_subtitle(GLib.markup_escape_text(display))
             row.set_visible(bool(val))
 
         for key, _label in _PEER_FIELDS:
             val = fields.get(key, "")
             row = self._peer_rows[key]
-            row.set_subtitle((_truncate(val) if key in _TRUNCATE_KEYS else val) or "—")
+            display = (_truncate(val) if key in _TRUNCATE_KEYS else val) or "—"
+            row.set_subtitle(GLib.markup_escape_text(display))
             row.set_visible(bool(val))
