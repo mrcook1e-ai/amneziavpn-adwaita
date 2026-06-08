@@ -59,6 +59,7 @@ class RoutingPage(Gtk.Box):
         self._on_change = on_change
         self._profile: Profile | None = None
         self._save_id: int | None = None
+        self._loading: bool = False
 
         self._placeholder = Adw.StatusPage(
             icon_name="network-workgroup-symbolic",
@@ -217,14 +218,10 @@ class RoutingPage(Gtk.Box):
 
     # -------- profile binding --------
     def set_profile(self, p: Profile) -> None:
+        self._loading = True
         self._profile = p
         self._placeholder.set_visible(False)
         self._content.set_visible(True)
-
-        # block changed signals while loading to avoid triggering saves
-        self._dns1.handler_block_by_func(self._schedule_save)
-        self._dns2.handler_block_by_func(self._schedule_save)
-        self._ip_list.get_buffer().handler_block_by_func(self._schedule_save)
 
         self._dns1.set_text(p.dns[0] or "")
         self._dns2.set_text(p.dns[1] or "")
@@ -232,12 +229,12 @@ class RoutingPage(Gtk.Box):
             btn.set_active(mode == p.split_mode)
         self._ip_list.get_buffer().set_text(p.split_list or "")
 
-        self._dns1.handler_unblock_by_func(self._schedule_save)
-        self._dns2.handler_unblock_by_func(self._schedule_save)
-        self._ip_list.get_buffer().handler_unblock_by_func(self._schedule_save)
+        self._loading = False
 
     # -------- save --------
     def _schedule_save(self, *_) -> None:
+        if self._loading:
+            return
         if self._save_id:
             GLib.source_remove(self._save_id)
         self._save_id = GLib.timeout_add(700, self._do_save)
