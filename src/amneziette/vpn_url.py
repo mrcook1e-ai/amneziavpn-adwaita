@@ -6,6 +6,7 @@ Pipeline: JSON -> qCompress (4-byte BE length + zlib) -> base64url (no padding).
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import re
 import struct
@@ -99,6 +100,34 @@ def _set_peer_field(conf: str, pattern: re.Pattern, line: str) -> str:
     return conf.replace("[Peer]", f"[Peer]\n{line}", 1)
 
 
+def _cidr_complement(exclude: list[str]) -> list[str]:
+    """Return AllowedIPs = 0.0.0.0/0 + ::/0 MINUS the excluded CIDRs.
+
+    Used for blacklist mode: traffic to excluded CIDRs goes direct (main table),
+    everything else goes through the VPN — no PostUp/PostDown needed.
+    """
+    v4: list[ipaddress.IPv4Network] = [ipaddress.ip_network("0.0.0.0/0")]
+    v6: list[ipaddress.IPv6Network] = [ipaddress.ip_network("::/0")]
+
+    for raw in exclude:
+        try:
+            net = ipaddress.ip_network(raw, strict=False)
+        except ValueError:
+            continue
+        if net.version == 4:
+            nxt: list[ipaddress.IPv4Network] = []
+            for blk in v4:
+                nxt.extend(blk.address_exclude(net) if blk.overlaps(net) else [blk])
+            v4 = nxt
+        else:
+            nxt6: list[ipaddress.IPv6Network] = []
+            for blk in v6:
+                nxt6.extend(blk.address_exclude(net) if blk.overlaps(net) else [blk])
+            v6 = nxt6
+
+    return [str(n) for n in v4 + v6]
+
+
 def _parse_iplist(text: str) -> list[str]:
     out = []
     for raw in (text or "").splitlines():
@@ -149,21 +178,14 @@ def build_conf(p: Profile) -> str:
         all_cidrs = cidrs + extra
         conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(all_cidrs)}")
     elif p.split_mode == "blacklist" and cidrs:
-        # Full tunnel, but exclude listed CIDRs via high-priority policy routing rules.
-        conf = _set_peer_field(conf, _ALLOWED, "AllowedIPs = 0.0.0.0/0, ::/0")
-        # ip rule priority 50 — evaluated before awg-quick's rule (~32764).
-        # Use "|| true" so PostDown never fails on cleanup.
-        rule_up = "; ".join(
-            f"ip rule add to {c} table main priority 50" for c in cidrs
-        )
-        rule_dn = "; ".join(
-            f"ip rule del to {c} table main priority 50 2>/dev/null || true" for c in cidrs
-        )
-        # Remove any pre-existing PostUp/PostDown (including duplicates from old builds)
+        # Compute AllowedIPs = 0.0.0.0/0 + ::/0 MINUS the blacklisted CIDRs.
+        # This is the correct approach: the kernel routes only the complement
+        # through the VPN; blacklisted CIDRs go via the main table as usual.
+        # No PostUp/PostDown needed — avoids shell command-line length limits.
+        complement = _cidr_complement(cidrs)
+        conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(complement)}")
         conf = _POSTUP.sub("", conf)
         conf = _POSTDOWN.sub("", conf)
-        conf = re.sub(r"\n{3,}", "\n\n", conf)
-        conf = conf.rstrip() + f"\nPostUp = {rule_up}\nPostDown = {rule_dn}\n"
     else:
         # "all" mode — leave AllowedIPs as is (full tunnel, no split).
         pass
