@@ -142,18 +142,30 @@ def build_conf(p: Profile) -> str:
     # ---- Split tunneling via AllowedIPs ----
     cidrs = _parse_iplist(p.split_list)
     if p.split_mode == "whitelist" and cidrs:
-        conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(cidrs)}")
+        # In whitelist mode AllowedIPs = listed CIDRs only.
+        # Auto-include the DNS IPs so name resolution still works inside the tunnel.
+        dns_ips = [s for s in (p.dns[0], p.dns[1]) if s]
+        extra = [f"{ip}/32" for ip in dns_ips if ip and ip + "/32" not in cidrs and ip not in cidrs]
+        all_cidrs = cidrs + extra
+        conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(all_cidrs)}")
     elif p.split_mode == "blacklist" and cidrs:
-        # Keep AllowedIPs = 0.0.0.0/0, ::/0 but exclude listed CIDRs via main-table rules.
+        # Full tunnel, but exclude listed CIDRs via high-priority policy routing rules.
         conf = _set_peer_field(conf, _ALLOWED, "AllowedIPs = 0.0.0.0/0, ::/0")
-        rule_up = "; ".join(f"ip rule add to {c} table main priority 50" for c in cidrs)
-        rule_dn = "; ".join(f"ip rule del to {c} table main priority 50" for c in cidrs)
+        # ip rule priority 50 — evaluated before awg-quick's rule (~32764).
+        # Use "|| true" so PostDown never fails on cleanup.
+        rule_up = "; ".join(
+            f"ip rule add to {c} table main priority 50" for c in cidrs
+        )
+        rule_dn = "; ".join(
+            f"ip rule del to {c} table main priority 50 2>/dev/null || true" for c in cidrs
+        )
+        # Remove any pre-existing PostUp/PostDown (including duplicates from old builds)
         conf = _POSTUP.sub("", conf)
         conf = _POSTDOWN.sub("", conf)
-        conf = _set_iface_field(conf, re.compile("^$^", re.M), f"PostUp = {rule_up}")
+        conf = re.sub(r"\n{3,}", "\n\n", conf)
         conf = conf.rstrip() + f"\nPostUp = {rule_up}\nPostDown = {rule_dn}\n"
     else:
-        # "all" mode — leave AllowedIPs as is (full tunnel).
+        # "all" mode — leave AllowedIPs as is (full tunnel, no split).
         pass
 
     # squeeze blank lines that may have accumulated

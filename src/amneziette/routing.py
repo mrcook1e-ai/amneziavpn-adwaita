@@ -122,9 +122,12 @@ class RoutingPage(Gtk.Box):
             description="Choose which traffic goes through the VPN",
         )
         modes = [
-            ("all",       "Full tunnel",      "Route all traffic through VPN"),
-            ("whitelist", "Whitelist",         "Only listed networks use VPN"),
-            ("blacklist", "Blacklist",         "All traffic EXCEPT listed networks uses VPN"),
+            ("all",       "Full tunnel",
+             "All traffic goes through VPN — simplest, no exceptions"),
+            ("whitelist", "Whitelist — listed IPs via VPN",
+             "Only the networks below are routed through VPN; everything else is direct"),
+            ("blacklist", "Blacklist — listed IPs direct",
+             "All traffic through VPN except the networks below (they use your local internet)"),
         ]
         self._mode_buttons: dict[str, Gtk.CheckButton] = {}
         first: Gtk.CheckButton | None = None
