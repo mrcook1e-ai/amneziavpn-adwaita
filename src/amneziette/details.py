@@ -49,6 +49,7 @@ def _truncate(s: str, max_len: int = 44) -> str:
 
 def _value_row(title: str, value: str, truncate: bool = False) -> Adw.ActionRow:
     row = Adw.ActionRow(title=title)
+    row.add_css_class("amz-mono-row")
     row.set_subtitle((_truncate(value) if truncate else value) or "—")
     row.set_subtitle_selectable(True)
     row.set_activatable(False)

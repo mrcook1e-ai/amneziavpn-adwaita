@@ -1,187 +1,92 @@
-/* amneziette — cockpit identity
- * Deep slate base, copper accent, monospaced metrics. */
+/* amneziette — libadwaita-native styling
+ * Минимальный кастомный CSS. Всё что можно — делегируем libadwaita.
+ * Работает в светлой и тёмной теме без хардкода. */
 
-@define-color amz_accent #d27852;
-@define-color amz_accent_dim #8e4e34;
-@define-color amz_ok #4cd29a;
-@define-color amz_dim #6b7785;
-@define-color amz_card_bg alpha(white, .04);
-@define-color amz_card_border alpha(white, .08);
+/* ─── Sidebar ──────────────────────────────────────────────────── */
 
-/* ===== sidebar — server cards ===== */
-.amz-server-row {
-    padding: 14px 14px;
-    border-radius: 14px;
-    margin: 2px 6px;
-    transition: background-color 120ms ease;
-}
-.amz-server-row:hover { background-color: alpha(white, .04); }
-.amz-server-row.selected { background-color: alpha(@amz_accent, .14); }
+.amz-server-name { font-weight: 600; }
 
-.amz-server-name {
-    font-weight: 600;
-    font-size: 1.02em;
-}
 .amz-server-host {
-    color: @amz_dim;
-    font-family: 'JetBrains Mono', 'Cascadia Code', 'Source Code Pro', monospace;
-    font-size: .82em;
-    letter-spacing: .01em;
+    color: alpha(@window_fg_color, 0.55);
+    font-family: monospace;
+    font-size: .85em;
 }
 
-/* connection dot */
+/* Статусная точка */
 .amz-dot {
     min-width: 8px;
     min-height: 8px;
     border-radius: 999px;
-    background-color: @amz_dim;
+    background-color: alpha(@window_fg_color, 0.2);
+    margin: 0 2px;
 }
-.amz-dot.up {
-    background-color: @amz_ok;
-    box-shadow: 0 0 0 2px alpha(@amz_ok, .25);
-}
-.amz-dot.down { background-color: alpha(white, .18); }
+.amz-dot.up { background-color: @success_color; }
 
-/* ===== hero ===== */
-.amz-hero {
-    background:
-        radial-gradient(ellipse at 0% 0%, alpha(@amz_accent, .12), transparent 60%),
-        radial-gradient(ellipse at 100% 100%, alpha(@amz_ok, .08), transparent 55%),
-        @amz_card_bg;
-    border: 1px solid @amz_card_border;
-    border-radius: 22px;
-    padding: 28px 28px 24px;
-}
+/* ─── Hero card ────────────────────────────────────────────────── */
 
-.amz-hero-eyebrow {
-    color: @amz_accent;
-    font-size: .72em;
-    font-weight: 700;
-    letter-spacing: .22em;
-    text-transform: uppercase;
-}
-.amz-hero-title {
-    font-size: 1.85em;
-    font-weight: 700;
-    letter-spacing: -.01em;
-    margin: 4px 0 2px;
-}
-.amz-hero-host {
-    color: @amz_dim;
-    font-family: 'JetBrains Mono', 'Cascadia Code', 'Source Code Pro', monospace;
-    letter-spacing: .02em;
-}
+/* .card из libadwaita даёт фон, бордер и скругление — добавляем только отступы */
+.amz-hero { padding: 18px 22px 16px; }
 
-.amz-hero-status {
-    font-size: 1.05em;
+/* Статусный бейдж */
+.amz-status {
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: .82em;
     font-weight: 600;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    padding: 6px 12px;
-    border-radius: 999px;
 }
-.amz-hero-status.up   { color: @amz_ok;       background-color: alpha(@amz_ok, .12); }
-.amz-hero-status.down { color: @amz_dim;      background-color: alpha(white, .06); }
-.amz-hero-status.busy { color: @amz_accent;   background-color: alpha(@amz_accent, .12); }
+.amz-status.up {
+    color: @success_color;
+    background-color: alpha(@success_color, 0.14);
+}
+.amz-status.down {
+    color: alpha(@window_fg_color, 0.45);
+    background-color: alpha(@window_fg_color, 0.07);
+}
+.amz-status.busy {
+    color: @accent_color;
+    background-color: alpha(@accent_color, 0.14);
+}
 
-/* big connect pill */
-.amz-pill {
-    min-width: 156px;
-    padding: 12px 22px;
-    font-size: 1.05em;
-    font-weight: 700;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    border-radius: 999px;
-}
-.amz-pill.up {
-    background-color: @amz_ok;
-    color: #0c1614;
-    border: none;
-}
-.amz-pill.up:hover { background-color: shade(@amz_ok, 1.05); }
-.amz-pill.down {
-    background-color: @amz_accent;
-    color: #1a0c06;
-    border: none;
-}
-.amz-pill.down:hover { background-color: shade(@amz_accent, 1.05); }
+/* ─── Metric tiles ─────────────────────────────────────────────── */
 
-/* ===== metric tiles ===== */
-.amz-tile {
-    background-color: @amz_card_bg;
-    border: 1px solid @amz_card_border;
-    border-radius: 14px;
-    padding: 14px 16px;
-}
+/* .card из libadwaita даёт основу */
+.amz-tile { padding: 12px 14px; }
+
 .amz-tile-label {
-    color: @amz_dim;
+    color: alpha(@window_fg_color, 0.5);
     font-size: .7em;
     font-weight: 700;
-    letter-spacing: .2em;
+    letter-spacing: .1em;
     text-transform: uppercase;
+    margin-bottom: 3px;
 }
 .amz-tile-value {
-    font-family: 'JetBrains Mono', 'Cascadia Code', 'Source Code Pro', monospace;
-    font-size: 1.5em;
+    font-family: monospace;
+    font-size: 1.38em;
     font-weight: 600;
-    letter-spacing: -.01em;
-    margin-top: 2px;
+    font-feature-settings: "tnum";
 }
 .amz-tile-unit {
-    color: @amz_dim;
+    color: alpha(@window_fg_color, 0.4);
     font-size: .65em;
     font-weight: 600;
-    letter-spacing: .15em;
     text-transform: uppercase;
-    margin-left: 4px;
+    letter-spacing: .08em;
 }
 
-/* sparkline canvas */
-.amz-spark {
-    background-color: @amz_card_bg;
-    border: 1px solid @amz_card_border;
-    border-radius: 14px;
-    padding: 12px;
+/* ─── Sparkline ────────────────────────────────────────────────── */
+
+/* .card из libadwaita */
+.amz-spark { padding: 10px; }
+
+/* ─── Details page ─────────────────────────────────────────────── */
+
+/* Subtitle в ActionRow — моноширинный для IP/ключей */
+row.amz-mono-row subtitle {
+    font-family: monospace;
+    font-size: .85em;
 }
 
-/* ===== empty state ===== */
-.amz-empty-icon {
-    color: @amz_accent;
-}
+/* ─── ViewSwitcher ─────────────────────────────────────────────── */
 
-/* ===== ViewSwitcher — tab bar in header ===== */
-viewswitcher button {
-    border-radius: 8px;
-    font-weight: 600;
-    font-size: .82em;
-    letter-spacing: .04em;
-}
-
-/* ===== import revealer ===== */
-revealer entry {
-    border-radius: 10px;
-}
-
-/* ===== details / routing — subtitle selectable rows ===== */
-row subtitle {
-    font-family: 'JetBrains Mono', 'Cascadia Code', 'Source Code Pro', monospace;
-    font-size: .82em;
-    color: @amz_dim;
-}
-
-/* PreferencesGroup inside a plain Box */
-preferencesgroup > box > label.title {
-    font-size: .72em;
-    font-weight: 700;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-    color: @amz_accent;
-    margin-bottom: 2px;
-}
-
-/* ===== routing — IP list text view ===== */
-textview.monospace {
-    font-family: 'JetBrains Mono', 'Cascadia Code', 'Source Code Pro', monospace;
-    font-size: .88em;
-}
+/* Ничего не трогаем — libadwaita ViewSwitcherTitle стилизован правильно */

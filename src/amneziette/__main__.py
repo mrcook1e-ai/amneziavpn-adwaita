@@ -16,8 +16,7 @@ from .window import MainWindow
 class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id="org.mrcook1e.Amneziette")
-        # Force dark scheme — cockpit identity is designed for it.
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
+        # Follow the system color scheme — не навязываем тему.
 
     def do_activate(self):
         self._load_css()

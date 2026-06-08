@@ -1,8 +1,14 @@
-"""Cockpit — dashboard tab (connect/disconnect + live traffic stats)."""
+"""Cockpit — dashboard tab (connect/disconnect + live traffic stats).
+
+Использует libadwaita классы вместо хардкода:
+  - .card для hero/тайлов/спарклайна
+  - .title-2 / .caption / .monospace из libadwaita
+  - .pill + .suggested-action для кнопки — работает в любой теме
+  - Adw.Clamp — ограничение ширины, не тянется на весь экран
+"""
 from __future__ import annotations
 
 import subprocess
-import threading
 import time
 from typing import Callable
 
@@ -25,7 +31,7 @@ def _human_bytes(n: float) -> tuple[str, str]:
     return (f"{n:.1f}", "TiB")
 
 
-def _awg_handshake_age(iface: str) -> int | None:
+def _handshake_age(iface: str) -> int | None:
     try:
         cp = subprocess.run(
             ["awg", "show", iface, "latest-handshakes"],
@@ -40,13 +46,19 @@ def _awg_handshake_age(iface: str) -> int | None:
 
 
 class _Tile(Gtk.Box):
+    """Metric tile: .card + .amz-tile."""
+
     def __init__(self, label: str) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0, hexpand=True)
+        self.add_css_class("card")
         self.add_css_class("amz-tile")
-        lab = Gtk.Label(label=label, xalign=0)
-        lab.add_css_class("amz-tile-label")
-        self.append(lab)
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+
+        lbl = Gtk.Label(label=label, xalign=0)
+        lbl.add_css_class("amz-tile-label")
+        self.append(lbl)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3,
+                       valign=Gtk.Align.BASELINE_FILL)
         self.value = Gtk.Label(label="—", xalign=0)
         self.value.add_css_class("amz-tile-value")
         self.unit = Gtk.Label(label="", xalign=0, valign=Gtk.Align.END)
@@ -61,17 +73,11 @@ class _Tile(Gtk.Box):
 
 
 class Cockpit(Gtk.Box):
-    """Dashboard widget. Created once, updated via set_profile()."""
+    """Dashboard widget. Создаётся один раз, обновляется через set_profile()."""
 
     def __init__(self) -> None:
-        super().__init__(
-            orientation=Gtk.Orientation.VERTICAL,
-            spacing=16,
-            margin_top=24,
-            margin_bottom=24,
-            margin_start=24,
-            margin_end=24,
-        )
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+
         self.profile: Profile | None = None
         self.iface: str = ""
         self.on_toggle: Callable[[bool], None] = lambda _: None
@@ -79,42 +85,63 @@ class Cockpit(Gtk.Box):
         self._poll_id: int | None = None
         self._prev_bytes: tuple[int, int, float] | None = None
 
-        self.append(self._build_hero())
-        self.append(self._build_tiles())
-        self.append(self._build_chart())
+        # Clamp — контент не растягивается шире 700px
+        clamp = Adw.Clamp()
+        clamp.set_maximum_size(700)
+        clamp.set_tightening_threshold(560)
+
+        inner = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+            margin_top=20,
+            margin_bottom=24,
+            margin_start=16,
+            margin_end=16,
+        )
+        clamp.set_child(inner)
+        self.append(clamp)
+
+        inner.append(self._build_hero())
+        inner.append(self._build_tiles())
+        inner.append(self._build_chart())
 
         self._poll_id = GLib.timeout_add(1000, self._tick)
         self.connect("unrealize", self._stop_polling)
 
-    # -------- layout --------
+    # ────── Layout ──────
+
     def _build_hero(self) -> Gtk.Widget:
-        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16,
+                        valign=Gtk.Align.CENTER)
+        hero.add_css_class("card")
         hero.add_css_class("amz-hero")
 
+        # Левая часть: название + хост + статус
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        eyebrow = Gtk.Label(label="AMNEZIA · AWG 2.0", xalign=0)
-        eyebrow.add_css_class("amz-hero-eyebrow")
+
         self._w_title = Gtk.Label(label="", xalign=0)
-        self._w_title.add_css_class("amz-hero-title")
-        self._w_title.set_ellipsize(3)
+        self._w_title.add_css_class("title-2")
+        self._w_title.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
+
         self._w_host = Gtk.Label(label="", xalign=0)
-        self._w_host.add_css_class("amz-hero-host")
+        self._w_host.add_css_class("caption")
+        self._w_host.add_css_class("monospace")
 
-        status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, margin_top=12)
-        self._w_status = Gtk.Label(label="OFFLINE")
-        self._w_status.add_css_class("amz-hero-status")
+        status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, margin_top=10)
+        self._w_status = Gtk.Label(label="Offline")
+        self._w_status.add_css_class("amz-status")
         self._w_status.add_css_class("down")
-        status_row.append(self._w_status)
+        status_box.append(self._w_status)
 
-        left.append(eyebrow)
         left.append(self._w_title)
         left.append(self._w_host)
-        left.append(status_row)
+        left.append(status_box)
 
-        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER)
-        self._w_pill = Gtk.Button(label="CONNECT")
-        self._w_pill.add_css_class("amz-pill")
-        self._w_pill.add_css_class("down")
+        # Правая часть: кнопка
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        self._w_pill = Gtk.Button(label="Connect")
+        self._w_pill.add_css_class("pill")
+        self._w_pill.add_css_class("suggested-action")
         self._w_pill.connect("clicked", self._on_pill_clicked)
         right.append(self._w_pill)
 
@@ -123,22 +150,23 @@ class Cockpit(Gtk.Box):
         return hero
 
     def _build_tiles(self) -> Gtk.Widget:
-        grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
-        self._t_rx    = _Tile("Received")
-        self._t_tx    = _Tile("Sent")
-        self._t_hs    = _Tile("Handshake")
-        self._t_mode  = _Tile("Routing")
-        grid.append(self._t_rx)
-        grid.append(self._t_tx)
-        grid.append(self._t_hs)
-        grid.append(self._t_mode)
+        grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
+        self._t_rx   = _Tile("Received")
+        self._t_tx   = _Tile("Sent")
+        self._t_hs   = _Tile("Handshake")
+        self._t_mode = _Tile("Routing")
+        for t in (self._t_rx, self._t_tx, self._t_hs, self._t_mode):
+            grid.append(t)
         return grid
 
     def _build_chart(self) -> Gtk.Widget:
         self._spark = Sparkline(capacity=60)
+        self._spark.add_css_class("card")
+        self._spark.add_css_class("amz-spark")
         return self._spark
 
-    # -------- bind profile --------
+    # ────── Profile binding ──────
+
     def set_profile(self, p: Profile, iface: str,
                     on_toggle: Callable[[bool], None]) -> None:
         self.profile = p
@@ -149,10 +177,11 @@ class Cockpit(Gtk.Box):
 
         self._w_title.set_label(p.name)
         self._w_host.set_label(p.host_port())
-        self._t_mode.set(p.split_mode.upper())
+        self._t_mode.set(p.split_mode.capitalize())
         self._refresh_state()
 
-    # -------- polling --------
+    # ────── Polling ──────
+
     def _tick(self) -> bool:
         if self.profile is None:
             return True
@@ -170,25 +199,23 @@ class Cockpit(Gtk.Box):
             return
         up = tunnel.is_up(self.iface)
         if up:
-            self._w_status.remove_css_class("down")
-            self._w_status.remove_css_class("busy")
+            for cls in ("down", "busy"):
+                self._w_status.remove_css_class(cls)
             self._w_status.add_css_class("up")
-            self._w_status.set_label("ONLINE")
-            self._w_pill.remove_css_class("down")
-            self._w_pill.add_css_class("up")
-            self._w_pill.set_label("DISCONNECT")
+            self._w_status.set_label("Online")
+            self._w_pill.remove_css_class("suggested-action")
+            self._w_pill.set_label("Disconnect")
         else:
-            self._w_status.remove_css_class("up")
-            self._w_status.remove_css_class("busy")
+            for cls in ("up", "busy"):
+                self._w_status.remove_css_class(cls)
             self._w_status.add_css_class("down")
-            self._w_status.set_label("OFFLINE")
-            self._w_pill.remove_css_class("up")
-            self._w_pill.add_css_class("down")
-            self._w_pill.set_label("CONNECT")
+            self._w_status.set_label("Offline")
+            self._w_pill.add_css_class("suggested-action")
+            self._w_pill.set_label("Connect")
             self._t_rx.set("—")
             self._t_tx.set("—")
             self._t_hs.set("—")
-        self._t_mode.set(self.profile.split_mode.upper())
+        self._t_mode.set(self.profile.split_mode.capitalize())
 
     def _refresh_traffic(self) -> None:
         if not self.iface or not tunnel.is_up(self.iface):
@@ -197,12 +224,13 @@ class Cockpit(Gtk.Box):
         now = time.monotonic()
         rx_total, tx_total = s["rx"], s["tx"]
 
-        rx_bps = tx_bps = 0.0
         if self._prev_bytes is not None:
             prx, ptx, pts = self._prev_bytes
             dt = max(now - pts, 0.001)
             rx_bps = max(0.0, (rx_total - prx) / dt)
             tx_bps = max(0.0, (tx_total - ptx) / dt)
+            self._spark.push(rx_bps, tx_bps)
+
         self._prev_bytes = (rx_total, tx_total, now)
 
         rxv, rxu = _human_bytes(rx_total)
@@ -210,23 +238,22 @@ class Cockpit(Gtk.Box):
         self._t_rx.set(rxv, rxu)
         self._t_tx.set(txv, txu)
 
-        age = _awg_handshake_age(self.iface)
+        age = _handshake_age(self.iface)
         if age is None:
             self._t_hs.set("—")
         elif age < 60:
-            self._t_hs.set(str(age), "S AGO")
+            self._t_hs.set(str(age), "s ago")
         else:
-            self._t_hs.set(f"{age // 60}", "M AGO")
+            self._t_hs.set(f"{age // 60}", "m ago")
 
-        self._spark.push(rx_bps, tx_bps)
+    # ────── Actions ──────
 
-    # -------- actions --------
     def _on_pill_clicked(self, _btn) -> None:
         if self.profile is None:
             return
         up = tunnel.is_up(self.iface)
-        self._w_status.remove_css_class("up")
-        self._w_status.remove_css_class("down")
+        for cls in ("up", "down"):
+            self._w_status.remove_css_class(cls)
         self._w_status.add_css_class("busy")
-        self._w_status.set_label("DISCONNECTING…" if up else "CONNECTING…")
+        self._w_status.set_label("Connecting…" if not up else "Disconnecting…")
         self.on_toggle(not up)
