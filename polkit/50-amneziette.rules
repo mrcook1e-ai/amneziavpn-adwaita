@@ -1,0 +1,13 @@
+/* amneziette — allow active desktop users in the wheel group to manage
+ * AmneziaWG tunnels without a password prompt.
+ *
+ * "active" means the user is currently logged in at the display
+ * (not a remote SSH session).  wheel = admin group on Fedora/RHEL.
+ */
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.mrcook1e.amneziette.manage" &&
+        subject.active === true &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});
