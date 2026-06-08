@@ -25,17 +25,15 @@ def _check_iface(name: str) -> None:
 
 def _run(*args: str, stdin: str | None = None) -> str:
     cp = subprocess.run(
-        ["pkexec", HELPER, *args],
+        ["sudo", "-n", HELPER, *args],
         capture_output=True,
         text=True,
         input=stdin,
         check=False,
         timeout=60,
     )
-    if cp.returncode == 126:
-        raise TunnelError("Permission denied (polkit). Run install-system.sh again.")
-    if cp.returncode == 127:
-        raise TunnelError("Helper not found. Run install-system.sh.")
+    if cp.returncode == 1 and "sudo" in (cp.stderr or "").lower():
+        raise TunnelError("sudo: permission denied. Run install-system.sh to install NOPASSWD rule.")
     if cp.returncode != 0:
         raise TunnelError(cp.stderr.strip() or cp.stdout.strip() or f"helper failed (exit {cp.returncode}): {' '.join(args)}")
     return cp.stdout

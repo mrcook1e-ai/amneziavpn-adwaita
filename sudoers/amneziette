@@ -1,0 +1,4 @@
+# amneziette — allow the helper to run as root without password prompt.
+# Installed to /etc/sudoers.d/amneziette by install-system.sh.
+# The helper binary validates all input; only explicit sub-commands are accepted.
+ALL ALL=(root) NOPASSWD: /usr/local/bin/amneziette-helper
