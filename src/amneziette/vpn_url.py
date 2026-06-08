@@ -164,3 +164,25 @@ def build_conf(p: Profile) -> str:
 # Back-compat thin wrapper used by existing window.py
 def effective_conf(p: Profile) -> str:
     return build_conf(p)
+
+
+# ===== conf field parser (for read-only display) =====
+def parse_conf_fields(conf: str) -> dict[str, str]:
+    """Return a flat dict of key→value from a WireGuard .conf.
+
+    Sections are prefixed: Interface.* and Peer.*.
+    Unknown/blank lines are skipped.
+    """
+    result: dict[str, str] = {}
+    section = ""
+    for raw in conf.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            continue
+        if "=" in line:
+            k, _, v = line.partition("=")
+            result[f"{section}.{k.strip()}"] = v.strip()
+    return result
