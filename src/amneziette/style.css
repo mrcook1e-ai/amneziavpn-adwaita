@@ -2,15 +2,28 @@
  * Минимальный кастомный CSS. Всё что можно — делегируем libadwaita.
  * Работает в светлой и тёмной теме без хардкода. */
 
-/* ─── Sidebar ──────────────────────────────────────────────────── */
+/* ─── Sidebar rows ─────────────────────────────────────────────── */
 
 .amz-server-name { font-weight: 600; }
 
 .amz-server-host {
     color: alpha(@window_fg_color, 0.55);
     font-family: monospace;
-    font-size: .85em;
+    font-size: .82em;
 }
+
+/* Минимальная высота строки — чтобы не было тесноты */
+.amz-server-row > * {
+    min-height: 48px;
+    padding: 6px 10px;
+}
+
+/* Кнопка удаления — скрыта, появляется при hover */
+.amz-del-btn {
+    opacity: 0;
+    transition: opacity 150ms ease;
+}
+.amz-server-row:hover .amz-del-btn { opacity: 1; }
 
 /* Статусная точка */
 .amz-dot {
@@ -21,6 +34,14 @@
     margin: 0 2px;
 }
 .amz-dot.up { background-color: @success_color; }
+
+/* ─── Import revealer ──────────────────────────────────────────── */
+
+.amz-import-box {
+    background-color: alpha(@accent_color, 0.06);
+    border-bottom: 1px solid alpha(@window_fg_color, 0.08);
+    padding: 10px;
+}
 
 /* ─── Hero card ────────────────────────────────────────────────── */
 
@@ -54,30 +75,27 @@
 
 .amz-tile-label {
     color: alpha(@window_fg_color, 0.5);
-    font-size: .7em;
-    font-weight: 700;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    margin-bottom: 3px;
+    font-size: .72em;
+    font-weight: 600;
+    margin-bottom: 4px;
 }
 .amz-tile-value {
     font-family: monospace;
-    font-size: 1.38em;
+    font-size: 1.35em;
     font-weight: 600;
     font-feature-settings: "tnum";
 }
 .amz-tile-unit {
-    color: alpha(@window_fg_color, 0.4);
-    font-size: .65em;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: .08em;
+    color: alpha(@window_fg_color, 0.45);
+    font-size: .72em;
+    font-weight: 500;
+    margin-left: 2px;
 }
 
 /* ─── Sparkline ────────────────────────────────────────────────── */
 
 /* .card из libadwaita */
-.amz-spark { padding: 10px; }
+.amz-spark { padding: 10px; min-height: 112px; }
 
 /* ─── Details page ─────────────────────────────────────────────── */
 

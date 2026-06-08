@@ -29,7 +29,7 @@ def _iface_for(idx: int) -> str:
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application) -> None:
         super().__init__(application=app, title="amneziette",
-                         default_width=1120, default_height=740)
+                         default_width=960, default_height=680)
 
         self.profiles: list[Profile] = store.load()
         self.selected: int | None = 0 if self.profiles else None
@@ -94,10 +94,11 @@ class MainWindow(Adw.ApplicationWindow):
         box = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=6,
-            margin_top=8,
-            margin_bottom=4,
+            margin_top=10,
+            margin_bottom=10,
             margin_start=10,
             margin_end=10,
+            css_classes=["amz-import-box"],
         )
 
         # URL row
@@ -172,7 +173,7 @@ class MainWindow(Adw.ApplicationWindow):
         del_btn = Gtk.Button(
             icon_name="user-trash-symbolic",
             valign=Gtk.Align.CENTER,
-            css_classes=["flat"],
+            css_classes=["flat", "amz-del-btn"],
             tooltip_text="Delete",
         )
         del_btn.connect("clicked", self._on_delete, idx)
@@ -204,10 +205,17 @@ class MainWindow(Adw.ApplicationWindow):
         # outer stack: empty ↔ profile
         self._outer_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
 
+        _empty_btn = Gtk.Button(
+            label="Add server",
+            css_classes=["pill", "suggested-action"],
+            halign=Gtk.Align.CENTER,
+        )
+        _empty_btn.connect("clicked", lambda _: self._import_toggle.set_active(True))
         empty = Adw.StatusPage(
             icon_name="network-vpn-symbolic",
             title="No server selected",
-            description="Press + to add a server, or pick one from the list",
+            description="Import a vpn:// link or a config file to get started",
+            child=_empty_btn,
         )
         self._outer_stack.add_named(empty, "empty")
 

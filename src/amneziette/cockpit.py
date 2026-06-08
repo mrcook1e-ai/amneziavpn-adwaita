@@ -150,14 +150,22 @@ class Cockpit(Gtk.Box):
         return hero
 
     def _build_tiles(self) -> Gtk.Widget:
-        grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
+        # FlowBox allows tiles to wrap to a second row on narrow panes
+        flow = Gtk.FlowBox(
+            column_spacing=8,
+            row_spacing=8,
+            min_children_per_line=2,
+            max_children_per_line=4,
+            selection_mode=Gtk.SelectionMode.NONE,
+            homogeneous=True,
+        )
         self._t_rx   = _Tile("Received")
         self._t_tx   = _Tile("Sent")
         self._t_hs   = _Tile("Handshake")
         self._t_mode = _Tile("Routing")
         for t in (self._t_rx, self._t_tx, self._t_hs, self._t_mode):
-            grid.append(t)
-        return grid
+            flow.append(t)
+        return flow
 
     def _build_chart(self) -> Gtk.Widget:
         self._spark = Sparkline(capacity=60)

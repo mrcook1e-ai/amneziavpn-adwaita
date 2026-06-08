@@ -68,13 +68,15 @@ class RoutingPage(Gtk.Box):
         )
         self.append(self._placeholder)
 
-        self._content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+        clamp = Adw.Clamp(child=inner, maximum_size=700, tightening_threshold=560)
+        self._content = clamp
         self._content.set_visible(False)
         self.append(self._content)
 
-        self._content.append(self._build_dns_section())
-        self._content.append(self._build_mode_section())
-        self._content.append(self._build_list_section())
+        inner.append(self._build_dns_section())
+        inner.append(self._build_mode_section())
+        inner.append(self._build_list_section())
 
     # -------- DNS section --------
     def _build_dns_section(self) -> Adw.PreferencesGroup:

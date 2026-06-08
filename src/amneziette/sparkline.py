@@ -33,8 +33,8 @@ class Sparkline(Gtk.DrawingArea):
         if w <= 0 or h <= 0:
             return
 
-        # subtle grid
-        cr.set_source_rgba(1, 1, 1, 0.05)
+        # subtle grid — neutral grey works in both light and dark themes
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.12)
         cr.set_line_width(1.0)
         for i in (0.25, 0.5, 0.75):
             y = pad + h * i

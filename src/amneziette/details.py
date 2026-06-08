@@ -27,6 +27,14 @@ _IFACE_FIELDS: list[tuple[str, str]] = [
     ("Interface.H2",                "H2"),
     ("Interface.H3",                "H3"),
     ("Interface.H4",                "H4"),
+    # AWG 2.0 fields
+    ("Interface.S3",                "S3"),
+    ("Interface.S4",                "S4"),
+    ("Interface.I1",                "I1 — CPS init"),
+    ("Interface.I2",                "I2"),
+    ("Interface.I3",                "I3"),
+    ("Interface.I4",                "I4"),
+    ("Interface.I5",                "I5"),
 ]
 
 _PEER_FIELDS: list[tuple[str, str]] = [

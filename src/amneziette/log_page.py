@@ -21,10 +21,14 @@ class LogPage(Gtk.Box):
             margin_end=16,
         )
 
+        grp_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         grp = Adw.PreferencesGroup(
             title="Application log",
             description="Client-side events. For tunnel kernel logs: journalctl -u awg-quick@awg0",
         )
+        grp_inner.append(grp)
+        clamp = Adw.Clamp(child=grp_inner, maximum_size=860, tightening_threshold=700)
+        self.append(clamp)
 
         self._view = Gtk.TextView(
             monospace=True,
@@ -54,7 +58,6 @@ class LogPage(Gtk.Box):
         bar.append(clear_btn)
         grp.add(bar)
 
-        self.append(grp)
         self.refresh()
 
     def refresh(self) -> None:
