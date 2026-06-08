@@ -12,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
 
 from .vpn_url import Profile
 
@@ -204,8 +204,10 @@ class RoutingPage(Gtk.Box):
         flt.add_pattern("*.list")
         flt.add_mime_type("text/plain")
         flt.add_mime_type("application/json")
-        store = Gtk.FilterListModel.new(None, flt)
-        chooser.set_filters(store)
+        flt_store = Gio.ListStore.new(Gtk.FileFilter)
+        flt_store.append(flt)
+        chooser.set_filters(flt_store)
+        chooser.set_default_filter(flt)
 
         def cb(d, res):
             try:

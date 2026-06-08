@@ -13,7 +13,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
 
 from . import log, store, tunnel
 from .cockpit import Cockpit
@@ -95,7 +95,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _build_import_revealer(self) -> Gtk.Revealer:
         box = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
-            spacing=6,
+            spacing=8,
             margin_top=10,
             margin_bottom=10,
             margin_start=10,
@@ -103,34 +103,30 @@ class MainWindow(Adw.ApplicationWindow):
             css_classes=["amz-import-box"],
         )
 
-        # URL row
-        url_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._url_entry = Gtk.Entry(
-            placeholder_text="vpn://…",
-            hexpand=True,
-        )
+        lb = Gtk.ListBox(css_classes=["boxed-list"])
+        lb.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        self._url_entry = Adw.EntryRow(title="vpn:// link")
         self._url_entry.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
-        self._url_entry.connect("activate", self._on_url_import)
+        self._url_entry.connect("entry-activated", self._on_url_import)
 
         go_btn = Gtk.Button(
-            icon_name="emblem-ok-symbolic",
-            tooltip_text="Import",
+            icon_name="go-next-symbolic",
+            tooltip_text="Import URL",
             css_classes=["suggested-action"],
             valign=Gtk.Align.CENTER,
         )
         go_btn.connect("clicked", self._on_url_import)
-        url_row.append(self._url_entry)
-        url_row.append(go_btn)
+        self._url_entry.add_suffix(go_btn)
+        lb.append(self._url_entry)
 
-        # file row
-        file_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        file_row.append(Gtk.Label(label="or", css_classes=["dim-label"]))
-        file_btn = Gtk.Button(label="Import from file…", css_classes=["flat"])
-        file_btn.connect("clicked", self._on_file_import)
-        file_row.append(file_btn)
+        file_row = Adw.ActionRow(title="Import from file…")
+        file_row.add_prefix(Gtk.Image(icon_name="document-open-symbolic", pixel_size=16))
+        file_row.set_activatable(True)
+        file_row.connect("activated", self._on_file_import)
+        lb.append(file_row)
 
-        box.append(url_row)
-        box.append(file_row)
+        box.append(lb)
         box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL, margin_top=4))
 
         return Gtk.Revealer(
@@ -289,7 +285,7 @@ class MainWindow(Adw.ApplicationWindow):
         if btn.get_active():
             self._url_entry.grab_focus()
 
-    def _on_url_import(self, _w) -> None:
+    def _on_url_import(self, _w=None) -> None:
         text = self._url_entry.get_text().strip()
         if not text:
             return
@@ -307,8 +303,10 @@ class MainWindow(Adw.ApplicationWindow):
         flt.add_pattern("*.vpn")
         flt.add_pattern("*.conf")
         flt.add_mime_type("text/plain")
-        store2 = Gtk.FilterListModel.new(None, flt)
-        chooser.set_filters(store2)
+        flt_store = Gio.ListStore.new(Gtk.FileFilter)
+        flt_store.append(flt)
+        chooser.set_filters(flt_store)
+        chooser.set_default_filter(flt)
 
         def cb(d, res):
             try:
@@ -345,6 +343,24 @@ class MainWindow(Adw.ApplicationWindow):
     # Delete
     # ================================================================
     def _on_delete(self, _btn, idx: int) -> None:
+        if not (0 <= idx < len(self.profiles)):
+            return
+        name = self.profiles[idx].name
+        dialog = Adw.AlertDialog(
+            heading=f"Remove \"{name}\"?",
+            body="The server will be removed from your list.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("remove", "Remove")
+        dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.connect("response", self._on_delete_response, idx)
+        dialog.present(self)
+
+    def _on_delete_response(self, _dialog, response: str, idx: int) -> None:
+        if response != "remove":
+            return
         if not (0 <= idx < len(self.profiles)):
             return
         name = self.profiles[idx].name
@@ -388,7 +404,9 @@ class MainWindow(Adw.ApplicationWindow):
             err: str | None = None
             try:
                 if state:
-                    tunnel.install_conf(iface, build_conf(p))
+                    result = build_conf(p, iface)
+                    tunnel.install_conf(iface, result.conf,
+                                       postup=result.postup, postdown=result.postdown)
                     tunnel.up(iface)
                 else:
                     tunnel.down(iface)
@@ -419,7 +437,9 @@ class MainWindow(Adw.ApplicationWindow):
             err: str | None = None
             try:
                 tunnel.down(iface)
-                tunnel.install_conf(iface, build_conf(p))
+                result = build_conf(p, iface)
+                tunnel.install_conf(iface, result.conf,
+                                   postup=result.postup, postdown=result.postdown)
                 tunnel.up(iface)
             except Exception as exc:  # noqa: BLE001
                 err = str(exc)

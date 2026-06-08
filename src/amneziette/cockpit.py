@@ -127,10 +127,12 @@ class Cockpit(Gtk.Box):
         self._w_host.add_css_class("caption")
         self._w_host.add_css_class("monospace")
 
-        status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, margin_top=10)
+        status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=10)
+        self._w_spinner = Gtk.Spinner(visible=False)
         self._w_status = Gtk.Label(label="Offline")
         self._w_status.add_css_class("amz-status")
         self._w_status.add_css_class("down")
+        status_box.append(self._w_spinner)
         status_box.append(self._w_status)
 
         left.append(self._w_title)
@@ -205,6 +207,9 @@ class Cockpit(Gtk.Box):
     def _refresh_state(self) -> None:
         if self.profile is None:
             return
+        self._w_spinner.stop()
+        self._w_spinner.set_visible(False)
+        self._w_pill.set_sensitive(True)
         up = tunnel.is_up(self.iface)
         if up:
             for cls in ("down", "busy"):
@@ -264,4 +269,7 @@ class Cockpit(Gtk.Box):
             self._w_status.remove_css_class(cls)
         self._w_status.add_css_class("busy")
         self._w_status.set_label("Connecting…" if not up else "Disconnecting…")
+        self._w_pill.set_sensitive(False)
+        self._w_spinner.set_visible(True)
+        self._w_spinner.start()
         self.on_toggle(not up)
