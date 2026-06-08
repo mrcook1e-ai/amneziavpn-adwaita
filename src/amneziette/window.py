@@ -7,6 +7,7 @@ Right pane: Dashboard / Details / Routing / Logs tabs.
 from __future__ import annotations
 
 import threading
+from threading import Lock
 
 import gi
 
@@ -33,6 +34,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.profiles: list[Profile] = store.load()
         self.selected: int | None = 0 if self.profiles else None
+        self._tunnel_lock = Lock()   # prevents concurrent up/down/reapply
 
         self.toasts = Adw.ToastOverlay()
         self.set_content(self.toasts)
@@ -377,6 +379,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._reapply(iface, p)
 
     def _toggle(self, idx: int, iface: str, p: Profile, state: bool) -> None:
+        if not self._tunnel_lock.acquire(blocking=False):
+            self._toast("Tunnel busy — please wait")
+            return
         log.info("toggle", iface=iface, on=state, profile=p.name)
 
         def worker() -> None:
@@ -390,6 +395,8 @@ class MainWindow(Adw.ApplicationWindow):
             except Exception as exc:  # noqa: BLE001
                 err = str(exc)
                 log.error("toggle.fail", iface=iface, on=state, error=err)
+            finally:
+                self._tunnel_lock.release()
 
             def done() -> bool:
                 if err:
@@ -406,6 +413,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _reapply(self, iface: str, p: Profile) -> None:
         """Re-install and restart the tunnel with updated settings."""
+        if not self._tunnel_lock.acquire(blocking=False):
+            return   # another op in progress — skip silently
         def worker() -> None:
             err: str | None = None
             try:
@@ -414,6 +423,8 @@ class MainWindow(Adw.ApplicationWindow):
                 tunnel.up(iface)
             except Exception as exc:  # noqa: BLE001
                 err = str(exc)
+            finally:
+                self._tunnel_lock.release()
             GLib.idle_add(lambda: (
                 self._toast("Reconnected" if not err else f"Reconnect failed: {err}"),
                 False,

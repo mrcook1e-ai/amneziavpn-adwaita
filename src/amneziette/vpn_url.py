@@ -6,6 +6,7 @@ Pipeline: JSON -> qCompress (4-byte BE length + zlib) -> base64url (no padding).
 from __future__ import annotations
 
 import base64
+import functools
 import ipaddress
 import json
 import re
@@ -118,6 +119,12 @@ def _set_allowed_ips(conf: str, cidrs: list[str], chunk: int = 50) -> str:
     return conf.replace("[Peer]", f"[Peer]\n{block}", 1)
 
 
+@functools.lru_cache(maxsize=8)
+def _cidr_complement_cached(exclude: tuple[str, ...]) -> tuple[str, ...]:
+    """Cached wrapper — same blacklist → no recomputation."""
+    return tuple(_cidr_complement(list(exclude)))
+
+
 def _cidr_complement(exclude: list[str]) -> list[str]:
     """Return AllowedIPs = 0.0.0.0/0 + ::/0 MINUS the excluded CIDRs.
 
@@ -201,7 +208,7 @@ def build_conf(p: Profile) -> str:
         # No PostUp/PostDown — avoids shell line-length limits entirely.
         conf = _POSTUP.sub("", conf)
         conf = _POSTDOWN.sub("", conf)
-        complement = _cidr_complement(cidrs)
+        complement = list(_cidr_complement_cached(tuple(cidrs)))
         conf = _set_allowed_ips(conf, complement)
     else:
         # "all" mode — leave AllowedIPs as is (full tunnel, no split).
