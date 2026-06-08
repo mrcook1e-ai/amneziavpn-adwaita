@@ -100,6 +100,24 @@ def _set_peer_field(conf: str, pattern: re.Pattern, line: str) -> str:
     return conf.replace("[Peer]", f"[Peer]\n{line}", 1)
 
 
+def _set_allowed_ips(conf: str, cidrs: list[str], chunk: int = 50) -> str:
+    """Replace AllowedIPs in [Peer] with chunked multi-line entries.
+
+    awg-quick reads conf line by line with a fixed C buffer (~4 KB).
+    A single AllowedIPs line with 1000+ CIDRs gets truncated → parse error.
+    WireGuard accumulates multiple AllowedIPs lines per peer, so splitting
+    into chunks of `chunk` entries is safe and avoids the buffer limit.
+    """
+    # Remove all existing AllowedIPs lines
+    conf = _ALLOWED.sub("", conf)
+    # Build chunked replacement
+    lines = []
+    for i in range(0, len(cidrs), chunk):
+        lines.append("AllowedIPs = " + ", ".join(cidrs[i:i + chunk]))
+    block = "\n".join(lines)
+    return conf.replace("[Peer]", f"[Peer]\n{block}", 1)
+
+
 def _cidr_complement(exclude: list[str]) -> list[str]:
     """Return AllowedIPs = 0.0.0.0/0 + ::/0 MINUS the excluded CIDRs.
 
@@ -171,21 +189,20 @@ def build_conf(p: Profile) -> str:
     # ---- Split tunneling via AllowedIPs ----
     cidrs = _parse_iplist(p.split_list)
     if p.split_mode == "whitelist" and cidrs:
-        # In whitelist mode AllowedIPs = listed CIDRs only.
-        # Auto-include the DNS IPs so name resolution still works inside the tunnel.
+        # AllowedIPs = listed CIDRs only.
+        # Auto-include DNS IPs so name resolution still works inside the tunnel.
         dns_ips = [s for s in (p.dns[0], p.dns[1]) if s]
-        extra = [f"{ip}/32" for ip in dns_ips if ip and ip + "/32" not in cidrs and ip not in cidrs]
-        all_cidrs = cidrs + extra
-        conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(all_cidrs)}")
+        extra = [f"{ip}/32" for ip in dns_ips
+                 if ip and f"{ip}/32" not in cidrs and ip not in cidrs]
+        conf = _set_allowed_ips(conf, cidrs + extra)
     elif p.split_mode == "blacklist" and cidrs:
-        # Compute AllowedIPs = 0.0.0.0/0 + ::/0 MINUS the blacklisted CIDRs.
-        # This is the correct approach: the kernel routes only the complement
-        # through the VPN; blacklisted CIDRs go via the main table as usual.
-        # No PostUp/PostDown needed — avoids shell command-line length limits.
-        complement = _cidr_complement(cidrs)
-        conf = _set_peer_field(conf, _ALLOWED, f"AllowedIPs = {', '.join(complement)}")
+        # AllowedIPs = complement(0.0.0.0/0, blacklist).
+        # Kernel routes only complement subnets through VPN; blacklisted go direct.
+        # No PostUp/PostDown — avoids shell line-length limits entirely.
         conf = _POSTUP.sub("", conf)
         conf = _POSTDOWN.sub("", conf)
+        complement = _cidr_complement(cidrs)
+        conf = _set_allowed_ips(conf, complement)
     else:
         # "all" mode — leave AllowedIPs as is (full tunnel, no split).
         pass
