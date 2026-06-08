@@ -146,6 +146,8 @@ class RoutingPage(Gtk.Box):
         return grp
 
     def _on_mode_toggle(self, btn: Gtk.CheckButton, mode: str) -> None:
+        if self._loading:
+            return
         if btn.get_active() and self._profile:
             self._profile.split_mode = mode  # type: ignore[assignment]
             self._immediate_save()
@@ -230,9 +232,11 @@ class RoutingPage(Gtk.Box):
 
         self._dns1.set_text(p.dns[0] or "")
         self._dns2.set_text(p.dns[1] or "")
+        # Set IP list BEFORE radio buttons — _on_mode_toggle would otherwise
+        # fire _immediate_save() and read the stale (previous profile) buffer.
+        self._ip_list.get_buffer().set_text(p.split_list or "")
         for mode, btn in self._mode_buttons.items():
             btn.set_active(mode == p.split_mode)
-        self._ip_list.get_buffer().set_text(p.split_list or "")
 
         self._loading = False
 
