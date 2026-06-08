@@ -30,9 +30,14 @@ def _run(*args: str, stdin: str | None = None) -> str:
         text=True,
         input=stdin,
         check=False,
+        timeout=60,
     )
+    if cp.returncode == 126:
+        raise TunnelError("Permission denied (polkit). Run install-system.sh again.")
+    if cp.returncode == 127:
+        raise TunnelError("Helper not found. Run install-system.sh.")
     if cp.returncode != 0:
-        raise TunnelError(cp.stderr.strip() or cp.stdout.strip() or f"helper failed: {' '.join(args)}")
+        raise TunnelError(cp.stderr.strip() or cp.stdout.strip() or f"helper failed (exit {cp.returncode}): {' '.join(args)}")
     return cp.stdout
 
 

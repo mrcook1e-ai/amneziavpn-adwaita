@@ -14,4 +14,6 @@ echo "  /usr/local/bin/amneziette-helper"
 echo "  /usr/share/polkit-1/actions/org.mrcook1e.amneziette.policy"
 echo "  /etc/polkit-1/rules.d/50-amneziette.rules"
 echo
-echo "Polkit picks up the new rules automatically; no service restart needed."
+echo "Restarting polkit to pick up new rules..."
+systemctl restart polkit
+echo "Done."

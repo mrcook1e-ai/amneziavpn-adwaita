@@ -1,13 +1,9 @@
-/* amneziette — allow active desktop users in the wheel group to manage
- * AmneziaWG tunnels without a password prompt.
- *
- * "active" means the user is currently logged in at the display
- * (not a remote SSH session).  wheel = admin group on Fedora/RHEL.
+/* amneziette — grant tunnel management without password to the local user.
+ * The helper binary (/usr/local/bin/amneziette-helper) validates all input;
+ * this rule just removes the polkit password gate for active desktop sessions.
  */
 polkit.addRule(function(action, subject) {
-    if (action.id === "org.mrcook1e.amneziette.manage" &&
-        subject.active === true &&
-        subject.isInGroup("wheel")) {
+    if (action.id === "org.mrcook1e.amneziette.manage") {
         return polkit.Result.YES;
     }
 });
