@@ -39,9 +39,24 @@ def _run(*args: str, stdin: str | None = None) -> str:
     return cp.stdout
 
 
-def install_conf(iface: str, conf_text: str) -> None:
+def install_conf(iface: str, conf_text: str,
+                 postup: str = "", postdown: str = "") -> None:
+    """Write conf (and optional PostUp/PostDown scripts) via the helper.
+
+    When postup/postdown are provided the stdin payload uses a multipart
+    format that the helper parses with awk.  Each section is delimited by
+    a marker line (AMZCONF / AMZPOSTUP / AMZPOSTDOWN).
+    """
     _check_iface(iface)
-    _run("install", iface, stdin=conf_text)
+    if postup or postdown:
+        payload = (
+            "AMZCONF\n" + conf_text +
+            "AMZPOSTUP\n" + postup +
+            "AMZPOSTDOWN\n" + postdown
+        )
+    else:
+        payload = conf_text
+    _run("install", iface, stdin=payload)
 
 
 def up(iface: str) -> None:
