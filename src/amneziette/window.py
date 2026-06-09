@@ -422,7 +422,7 @@ class MainWindow(Adw.ApplicationWindow):
                 else:
                     self._toast("Connected" if state else "Disconnected")
                 self._render_sidebar()
-                self._cockpit._refresh_state()
+                self._cockpit._finish_busy()
                 return False
 
             GLib.idle_add(done)

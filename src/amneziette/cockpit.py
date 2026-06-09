@@ -84,6 +84,7 @@ class Cockpit(Gtk.Box):
 
         self._poll_id: int | None = None
         self._prev_bytes: tuple[int, int, float] | None = None
+        self._is_busy: bool = False
 
         # Clamp — контент не растягивается шире 700px
         clamp = Adw.Clamp()
@@ -183,6 +184,7 @@ class Cockpit(Gtk.Box):
         self.iface = iface
         self.on_toggle = on_toggle
         self._prev_bytes = None
+        self._is_busy = False
         self._spark.clear()
 
         self._w_title.set_label(p.name)
@@ -204,8 +206,15 @@ class Cockpit(Gtk.Box):
             GLib.source_remove(self._poll_id)
             self._poll_id = None
 
+    def _finish_busy(self) -> None:
+        """Called by MainWindow after a connect/disconnect operation completes."""
+        self._is_busy = False
+        self._refresh_state()
+
     def _refresh_state(self) -> None:
         if self.profile is None:
+            return
+        if self._is_busy:
             return
         self._w_spinner.stop()
         self._w_spinner.set_visible(False)
@@ -272,4 +281,5 @@ class Cockpit(Gtk.Box):
         self._w_pill.set_sensitive(False)
         self._w_spinner.set_visible(True)
         self._w_spinner.start()
+        self._is_busy = True
         self.on_toggle(not up)

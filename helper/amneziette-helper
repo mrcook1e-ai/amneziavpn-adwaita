@@ -1,12 +1,11 @@
 #!/bin/bash
-# Privileged helper for amneziette. Invoked via pkexec — runs as root.
-# Validates input and proxies to awg-quick / writes the .conf into /etc/.
+# Privileged helper for amneziette. Invoked via sudo -n — runs as root.
+# Validates input and proxies to awg-quick / writes .conf + optional scripts.
 set -euo pipefail
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
-# Используем ядерный модуль amneziawg — НЕ форсируем userspace amneziawg-go.
-# Если модуль ещё не загружен — грузим его.
+# Load AmneziaWG kernel module if not already loaded.
 modprobe amneziawg 2>/dev/null || true
 
 CONF_DIR=/etc/amnezia/amneziawg
@@ -24,15 +23,70 @@ validate_iface "$iface"
 
 case "$cmd" in
     install)
-        # .conf content is piped on stdin. We deliberately do not accept a
-        # path argument to avoid TOCTOU on a user-writable file.
+        # stdin is either:
+        #   - plain conf text (all mode — no PostUp scripts)
+        #   - multipart payload with section-marker lines:
+        #       AMZCONF       → WireGuard conf text
+        #       AMZPOSTUP     → PostUp bash script (whitelist / blacklist mode)
+        #       AMZPOSTDOWN   → PostDown bash script (whitelist / blacklist mode)
         mkdir -p "$CONF_DIR"
         umask 077
-        tmp="$CONF_DIR/.$iface.conf.tmp"
-        cat > "$tmp"
-        mv -f "$tmp" "$CONF_DIR/$iface.conf"
-        chown root:root "$CONF_DIR/$iface.conf"
-        chmod 600 "$CONF_DIR/$iface.conf"
+
+        # Read entire stdin into a variable
+        stdin_content=""
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            stdin_content+="$line"$'\n'
+        done
+
+        first_line="${stdin_content%%$'\n'*}"
+
+        if [[ "$first_line" == "AMZCONF" ]]; then
+            # ---- Multipart: extract each section with awk ----
+            conf=$(printf '%s' "$stdin_content" \
+                | awk '/^AMZCONF$/{p=1;next} /^AMZPOSTUP$|^AMZPOSTDOWN$/{p=0} p')
+            postup=$(printf '%s' "$stdin_content" \
+                | awk '/^AMZPOSTUP$/{p=1;next} /^AMZCONF$|^AMZPOSTDOWN$/{p=0} p')
+            postdown=$(printf '%s' "$stdin_content" \
+                | awk '/^AMZPOSTDOWN$/{p=1;next} /^AMZCONF$|^AMZPOSTUP$/{p=0} p')
+
+            # Write conf
+            tmp="$CONF_DIR/.$iface.conf.tmp"
+            printf '%s' "$conf" > "$tmp"
+            mv -f "$tmp" "$CONF_DIR/$iface.conf"
+            chown root:root "$CONF_DIR/$iface.conf"
+            chmod 600 "$CONF_DIR/$iface.conf"
+
+            # Write PostUp script (or remove if empty)
+            up_path="$CONF_DIR/.${iface}-postup.sh"
+            if [[ -n "$postup" ]]; then
+                printf '%s' "$postup" > "${up_path}.tmp"
+                mv -f "${up_path}.tmp" "$up_path"
+                chown root:root "$up_path"
+                chmod 700 "$up_path"
+            else
+                rm -f "$up_path"
+            fi
+
+            # Write PostDown script (or remove if empty)
+            down_path="$CONF_DIR/.${iface}-postdown.sh"
+            if [[ -n "$postdown" ]]; then
+                printf '%s' "$postdown" > "${down_path}.tmp"
+                mv -f "${down_path}.tmp" "$down_path"
+                chown root:root "$down_path"
+                chmod 700 "$down_path"
+            else
+                rm -f "$down_path"
+            fi
+        else
+            # ---- Plain conf (all / whitelist mode) ----
+            tmp="$CONF_DIR/.$iface.conf.tmp"
+            printf '%s' "$stdin_content" > "$tmp"
+            mv -f "$tmp" "$CONF_DIR/$iface.conf"
+            chown root:root "$CONF_DIR/$iface.conf"
+            chmod 600 "$CONF_DIR/$iface.conf"
+            # Remove any leftover scripts from a previous blacklist config
+            rm -f "$CONF_DIR/.${iface}-postup.sh" "$CONF_DIR/.${iface}-postdown.sh"
+        fi
         ;;
     up)
         exec awg-quick up "$iface"
