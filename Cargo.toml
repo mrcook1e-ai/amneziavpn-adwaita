@@ -1,0 +1,36 @@
+[workspace]
+members = [
+    "crates/amnezia-adwaita-core",
+    "crates/amnezia-adwaita",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.4.0"
+edition = "2024"
+license = "MIT"
+authors = ["mrcook1e"]
+repository = "https://github.com/mrcook1e-ai/amnezia-adwaita"
+description = "GTK4 / libadwaita client for AmneziaWG (Linux)"
+
+[workspace.dependencies]
+async-channel = "2"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "6"
+flate2 = "1"
+gtk4 = { version = "0.10", features = ["v4_14"] }
+ipnet = "2"
+ksni = { version = "0.3", features = ["blocking"] }
+libadwaita = { version = "0.8", features = ["v1_6"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

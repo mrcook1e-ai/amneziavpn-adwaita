@@ -1,0 +1,22 @@
+[package]
+name = "amnezia-adwaita-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core AmneziaWG config, profile store, logging, and tunnel management for amnezia-adwaita"
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+flate2.workspace = true
+ipnet.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
