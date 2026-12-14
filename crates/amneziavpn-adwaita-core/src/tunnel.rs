@@ -18,7 +18,8 @@ pub const KERNEL_MODULE: &str = "/sys/module/amneziawg";
 pub const TOOLS_BINARY: &str = "awg";
 pub const GO_BINARY: &str = "amneziawg-go";
 
-const HELPER_TIMEOUT: Duration = Duration::from_secs(60);
+const HELPER_TIMEOUT: Duration = Duration::from_secs(30);
+const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(500);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const SYS_CLASS_NET: &str = "/sys/class/net";
 
@@ -196,19 +197,22 @@ pub(crate) fn run_with_timeout(
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
 
-    let stdout_handle = std::thread::spawn(move || -> Vec<u8> {
+    let (stdout_tx, stdout_rx) = std::sync::mpsc::channel();
+    let (stderr_tx, stderr_rx) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut pipe) = stdout_pipe {
             let _ = pipe.read_to_end(&mut buf);
         }
-        buf
+        let _ = stdout_tx.send(buf);
     });
-    let stderr_handle = std::thread::spawn(move || -> Vec<u8> {
+    std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut pipe) = stderr_pipe {
             let _ = pipe.read_to_end(&mut buf);
         }
-        buf
+        let _ = stderr_tx.send(buf);
     });
 
     let deadline = Instant::now() + timeout;
@@ -232,8 +236,10 @@ pub(crate) fn run_with_timeout(
     if let Some(h) = stdin_handle {
         let _ = h.join();
     }
-    let stdout_bytes = stdout_handle.join().unwrap_or_default();
-    let stderr_bytes = stderr_handle.join().unwrap_or_default();
+    // Bound pipe draining so a daemonized grandchild (e.g. amneziawg-go) that
+    // inherited stdout/stderr can never block the caller forever after exit.
+    let stdout_bytes = stdout_rx.recv_timeout(PIPE_DRAIN_GRACE).unwrap_or_default();
+    let stderr_bytes = stderr_rx.recv_timeout(PIPE_DRAIN_GRACE).unwrap_or_default();
 
     Ok(CmdOutput {
         code: exit_code,
@@ -776,6 +782,25 @@ Endpoint = 31.77.183.118:43195
         assert!(status.up);
         assert_eq!(status.rx, 11);
         assert_eq!(status.tx, 22);
+    }
+
+    #[test]
+    fn test_run_with_timeout_does_not_hang_on_inherited_pipes() {
+        let start = Instant::now();
+        let out = run_with_timeout(
+            "sh",
+            &["-c", "(sleep 5) & echo done"],
+            None,
+            Duration::from_secs(5),
+        )
+        .expect("spawn sh");
+        assert!(!out.timed_out);
+        assert_eq!(out.code, Some(0));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "run_with_timeout blocked on inherited pipe FD: {:?}",
+            start.elapsed()
+        );
     }
 
     #[test]

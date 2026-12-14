@@ -43,6 +43,7 @@ struct MainWindowInner {
     selected: Cell<Option<usize>>,
     tunnel_lock: Arc<Mutex<()>>,
     operation_busy: Cell<bool>,
+    pending_reapply: Cell<bool>,
     suppress_reapply: Cell<bool>,
     status_cache: TunnelStatusCache,
     #[cfg(test)]
@@ -289,6 +290,7 @@ impl MainWindow {
                 selected: Cell::new(initial_selected),
                 tunnel_lock: Arc::new(Mutex::new(())),
                 operation_busy: Cell::new(false),
+                pending_reapply: Cell::new(false),
                 suppress_reapply: Cell::new(false),
                 status_cache: TunnelStatusCache::new(),
                 #[cfg(test)]
@@ -1099,6 +1101,18 @@ impl MainWindow {
         self.render_sidebar();
         self.inner.cockpit.finish_busy();
         self.refresh_statuses();
+
+        if self.inner.pending_reapply.replace(false)
+            && let Some(selected) = self.inner.selected.get()
+        {
+            let profile = self.inner.profiles.borrow().get(selected).cloned();
+            let iface = iface_for(selected);
+            if let Some(p) = profile
+                && tunnel::is_up(&iface)
+            {
+                self.reapply(iface, p);
+            }
+        }
     }
 
     fn flush_routing_without_reapply(&self) {
@@ -1119,6 +1133,8 @@ impl MainWindow {
             profiles[selected] = p.clone();
             self.save_profiles(&profiles);
         }
+        self.inner.cockpit.update_profile_metadata(&p);
+        self.inner.details.set_profile(&p);
         self.render_sidebar();
 
         if self.inner.suppress_reapply.get() {
@@ -1126,6 +1142,10 @@ impl MainWindow {
         }
         let iface = iface_for(selected);
         if self.status_for(&iface).up {
+            if self.inner.operation_busy.get() {
+                self.inner.pending_reapply.set(true);
+                return;
+            }
             self.reapply(iface, p);
         }
     }
@@ -1203,7 +1223,7 @@ impl MainWindow {
         self.run_tunnel_operation(
             "Reapply",
             move || {
-                tunnel::down(&iface_op)?;
+                let _ = tunnel::down(&iface_op);
                 let result = build_conf(&fresh_p, &iface_op);
                 tunnel::install_conf(&iface_op, &result.conf, &result.postup, &result.postdown)?;
                 tunnel::up(&iface_op)

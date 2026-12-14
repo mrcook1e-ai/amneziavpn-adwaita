@@ -93,5 +93,5 @@ Legacy `amneziawg-dkms` kernel packages on Linux distributions are often AWG 1.0
 | Mode | Behavior |
 | --- | --- |
 | **Full tunnel** (`All`) | Routes `0.0.0.0/0` (and IPv6 if present) through the tunnel. Optional Kill Switch installs `AMZ_KILLSWITCH` firewall rules blocking non-tunnel egress while allowing LAN + VPN endpoint. |
-| **Whitelist** (`Whitelist`) | Sets `Table = off` and installs targeted routes via `ip -batch` only for user-specified IPs/CIDRs. |
-| **Blacklist** (`Blacklist`) | Routes general traffic through the tunnel while installing bypass routes (`ip rule` priority 50 / main gateway) via `ip -batch` for excluded IPs/CIDRs. |
+| **Whitelist** (`Whitelist`) | Sets `Table = off` and installs targeted `route replace` entries via `ip -batch` only for user-specified IPs/CIDRs; O(1) teardown via `ip route flush dev <iface>`. |
+| **Blacklist** (`Blacklist`) | Routes general traffic through the tunnel while loading excluded CIDRs into dedicated routing table `51821` via `ip -batch` (O(log N) LC-trie) with a single `ip rule` at priority `50`; O(1) teardown via `ip route flush table 51821`. |

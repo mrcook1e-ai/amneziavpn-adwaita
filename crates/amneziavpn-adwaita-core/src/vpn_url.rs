@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as FmtWrite;
 use std::io::Read;
 use std::io::Write as IoWrite;
@@ -18,6 +18,8 @@ use thiserror::Error;
 use crate::profile::{AwgVersion, BuildResult, HeaderVal, Profile, SplitMode};
 
 pub const CONF_DIR: &str = "/etc/amnezia/amneziawg";
+pub const BYPASS_TABLE: u32 = 51821;
+pub const BYPASS_PRIORITY: u32 = 50;
 
 #[derive(Debug, Error)]
 pub enum ConfigDecodeError {
@@ -520,76 +522,123 @@ fn partition_cidrs(cidrs: &[String]) -> (Vec<&str>, Vec<&str>) {
     (v4, v6)
 }
 
-fn append_iprules_batch(out: &mut String, ver: &str, rules: &[&str], op: &str) {
-    if rules.is_empty() {
+fn append_bypass_table_batch(out: &mut String, ver: &str, routes: &[&str]) {
+    if routes.is_empty() {
         return;
     }
-    out.reserve(rules.len() * 44 + 96);
+    let def_var = if ver == "6" { "DEF6" } else { "DEF4" };
+    out.reserve(routes.len() * 48 + 320);
     let _ = writeln!(
         out,
-        "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"
+        "{def_var}=$(ip -{ver} route show default table main 2>/dev/null | awk 'NR==1{{for(i=2;i<=NF;i++){{if($i==\"via\"||$i==\"dev\"){{printf \"%s %s \",$i,$(i+1); i++}}}}}}')"
     );
-    for c in rules {
-        let _ = writeln!(out, "rule {op} to {c} lookup main priority 50");
+    let _ = writeln!(out, "while ip -{ver} rule del priority {BYPASS_PRIORITY} 2>/dev/null; do :; done");
+    let _ = writeln!(out, "ip -{ver} route flush table {BYPASS_TABLE} 2>/dev/null || true");
+    let _ = writeln!(out, "if [ -n \"${def_var}\" ]; then");
+    // Every CIDR is validated via IpNet in parse_iplist (only hex/digits/./:/), so
+    // unquoted AMZEOF expansion of ${def_var} is safe and avoids extra subshells.
+    let _ = writeln!(
+        out,
+        "  ip -{ver} -force -batch - 2>&1 << AMZEOF | head -n 20 | logger -t amneziavpn-adwaita"
+    );
+    for c in routes {
+        let _ = writeln!(out, "route replace {c} ${{{def_var}}}table {BYPASS_TABLE}");
     }
     out.push_str("AMZEOF\n");
+    let _ = writeln!(
+        out,
+        "  ip -{ver} rule add from all lookup {BYPASS_TABLE} priority {BYPASS_PRIORITY} 2>&1 | logger -t amneziavpn-adwaita || true"
+    );
+    out.push_str("fi\n");
 }
 
-fn build_iprules_scripts(cidrs: &[String]) -> (String, String) {
+fn build_blacklist_scripts(cidrs: &[String]) -> (String, String) {
     let (v4, v6) = partition_cidrs(cidrs);
 
-    let est = cidrs.len() * 44 + 192;
+    let est = cidrs.len() * 48 + 512;
     let mut postup = String::with_capacity(est);
-    postup.push_str("#!/bin/bash\n# amneziavpn-adwaita blacklist: route listed CIDRs direct (bypass VPN)\n");
-    append_iprules_batch(&mut postup, "4", &v4, "add");
-    append_iprules_batch(&mut postup, "6", &v6, "add");
+    postup.push_str(
+        "#!/bin/bash\n# amneziavpn-adwaita blacklist: route listed CIDRs direct via dedicated table (O(log N))\n",
+    );
+    append_bypass_table_batch(&mut postup, "4", &v4);
+    append_bypass_table_batch(&mut postup, "6", &v6);
 
-    let mut postdown = String::with_capacity(est);
-    postdown.push_str("#!/bin/bash\n# amneziavpn-adwaita blacklist: remove direct-routing rules\n");
-    append_iprules_batch(&mut postdown, "4", &v4, "del");
-    append_iprules_batch(&mut postdown, "6", &v6, "del");
+    // O(1) teardown: deleting one rule + flushing the dedicated table takes <5ms even for 50k CIDRs.
+    let postdown = format!(
+        "#!/bin/bash\n\
+# amneziavpn-adwaita blacklist: remove direct-routing table & rule\n\
+while ip -4 rule del priority {BYPASS_PRIORITY} 2>/dev/null; do :; done\n\
+ip -4 route flush table {BYPASS_TABLE} 2>/dev/null || true\n\
+while ip -6 rule del priority {BYPASS_PRIORITY} 2>/dev/null; do :; done\n\
+ip -6 route flush table {BYPASS_TABLE} 2>/dev/null || true\n"
+    );
 
     (postup, postdown)
 }
 
-fn build_killswitch_scripts(iface: &str) -> (String, String) {
+fn build_killswitch_scripts(iface: &str, server_host: &str, port: u16) -> (String, String) {
     let chain = "AMZ_KILLSWITCH";
+    let (v4_endpoint, v6_endpoint) = match server_host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) if port > 0 => (
+            format!("  iptables -A {chain} -d {ip}/32 -p udp --dport {port} -j ACCEPT\n"),
+            String::new(),
+        ),
+        Ok(IpAddr::V6(ip)) if port > 0 => (
+            String::new(),
+            format!("  ip6tables -A {chain} -d {ip}/128 -p udp --dport {port} -j ACCEPT\n"),
+        ),
+        _ => (String::new(), String::new()),
+    };
+
     let base = format!(
         "#!/bin/bash\n\
 # amneziavpn-adwaita kill switch — block non-VPN outbound traffic while {iface} is up\n\
 set -u\n\
-for BIN in iptables ip6tables; do\n\
-  # create a dedicated chain (ignore \"exists\")\n\
-  $BIN -N {chain} 2>/dev/null\n\
-  $BIN -F {chain}\n\
-  # allow loopback\n\
-  $BIN -A {chain} -o lo -j ACCEPT\n\
-  # allow established/related connections\n\
-  $BIN -A {chain} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n\
-  # allow traffic through the tunnel itself\n\
-  $BIN -A {chain} -o {iface} -j ACCEPT\n\
-  # allow local networks (RFC1918) and link-local\n\
-  $BIN -A {chain} -d 10.0.0.0/8 -j ACCEPT\n\
-  $BIN -A {chain} -d 172.16.0.0/12 -j ACCEPT\n\
-  $BIN -A {chain} -d 192.168.0.0/16 -j ACCEPT\n\
-  $BIN -A {chain} -d 169.254.0.0/16 -j ACCEPT\n\
-  $BIN -A {chain} -d 224.0.0.0/4 -j ACCEPT\n\
-  # allow multicast / ICMP (keep basic diagnostics working)\n\
-  $BIN -A {chain} -p icmp -j ACCEPT\n\
-  # drop everything else\n\
-  $BIN -A {chain} -j DROP\n\
-  # hook the chain into OUTPUT (idempotent via comment match)\n\
-  $BIN -C OUTPUT -j {chain} 2>/dev/null || $BIN -A OUTPUT -j {chain}\n\
-done\n"
+if command -v iptables >/dev/null 2>&1; then\n\
+  iptables -N {chain} 2>/dev/null || true\n\
+  iptables -F {chain}\n\
+  iptables -A {chain} -o lo -j ACCEPT\n\
+  iptables -A {chain} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n\
+  iptables -A {chain} -o {iface} -j ACCEPT\n\
+  # allow encrypted WireGuard/AWG outer packets (fwmark set by awg-quick) and server endpoint\n\
+  iptables -A {chain} -m mark ! --mark 0 -j ACCEPT\n\
+{v4_endpoint}\
+  # allow local networks (RFC1918), link-local, multicast, and ICMP\n\
+  iptables -A {chain} -d 10.0.0.0/8 -j ACCEPT\n\
+  iptables -A {chain} -d 172.16.0.0/12 -j ACCEPT\n\
+  iptables -A {chain} -d 192.168.0.0/16 -j ACCEPT\n\
+  iptables -A {chain} -d 169.254.0.0/16 -j ACCEPT\n\
+  iptables -A {chain} -d 224.0.0.0/4 -j ACCEPT\n\
+  iptables -A {chain} -p icmp -j ACCEPT\n\
+  iptables -A {chain} -j DROP\n\
+  iptables -C OUTPUT -j {chain} 2>/dev/null || iptables -A OUTPUT -j {chain}\n\
+fi\n\
+if command -v ip6tables >/dev/null 2>&1; then\n\
+  ip6tables -N {chain} 2>/dev/null || true\n\
+  ip6tables -F {chain}\n\
+  ip6tables -A {chain} -o lo -j ACCEPT\n\
+  ip6tables -A {chain} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n\
+  ip6tables -A {chain} -o {iface} -j ACCEPT\n\
+  ip6tables -A {chain} -m mark ! --mark 0 -j ACCEPT\n\
+{v6_endpoint}\
+  # allow IPv6 ULA, link-local, multicast, and ICMPv6\n\
+  ip6tables -A {chain} -d fc00::/7 -j ACCEPT\n\
+  ip6tables -A {chain} -d fe80::/10 -j ACCEPT\n\
+  ip6tables -A {chain} -d ff00::/8 -j ACCEPT\n\
+  ip6tables -A {chain} -p ipv6-icmp -j ACCEPT\n\
+  ip6tables -A {chain} -j DROP\n\
+  ip6tables -C OUTPUT -j {chain} 2>/dev/null || ip6tables -A OUTPUT -j {chain}\n\
+fi\n"
     );
     let teardown = format!(
         "#!/bin/bash\n\
 # amneziavpn-adwaita kill switch — remove the OUTPUT hook and flush the chain\n\
 set -u\n\
 for BIN in iptables ip6tables; do\n\
-  $BIN -D OUTPUT -j {chain} 2>/dev/null\n\
-  $BIN -F {chain} 2>/dev/null\n\
-  $BIN -X {chain} 2>/dev/null\n\
+  command -v \"$BIN\" >/dev/null 2>&1 || continue\n\
+  while $BIN -D OUTPUT -j {chain} 2>/dev/null; do :; done\n\
+  $BIN -F {chain} 2>/dev/null || true\n\
+  $BIN -X {chain} 2>/dev/null || true\n\
 done\n"
     );
     (base, teardown)
@@ -608,8 +657,8 @@ fn build_whitelist_scripts(
             let (ver, pfx) = if addr.is_ipv6() { ("6", "128") } else { ("4", "32") };
             (
                 format!(
-                    "GW=$(ip -{ver} route show default 2>/dev/null | awk 'NR==1{{print $3}}')\n\
-[ -n \"$GW\" ] && ip -{ver} route add {server_host}/{pfx} via \"$GW\" 2>&1 | logger -t amneziavpn-adwaita || true\n"
+                    "DEF=$(ip -{ver} route show default table main 2>/dev/null | awk 'NR==1{{for(i=2;i<=NF;i++){{if($i==\"via\"||$i==\"dev\"){{printf \"%s %s \",$i,$(i+1); i++}}}}}}')\n\
+[ -n \"$DEF\" ] && ip -{ver} route replace {server_host}/{pfx} $DEF 2>&1 | logger -t amneziavpn-adwaita || true\n"
                 ),
                 format!("ip -{ver} route del {server_host}/{pfx} 2>/dev/null || true\n"),
             )
@@ -624,35 +673,35 @@ if [ -n \"$SRV\" ]; then\n\
     *:*) _PFX=128 _AF=6 ;;\n\
     *)   _PFX=32  _AF=4 ;;\n\
   esac\n\
-  GW=$(ip -$_AF route show default 2>/dev/null | awk 'NR==1{{print $3}}')\n\
-  [ -n \"$GW\" ] && ip -$_AF route add \"$SRV/$_PFX\" via \"$GW\" 2>&1 | logger -t amneziavpn-adwaita || true\n\
+  DEF=$(ip -$_AF route show default table main 2>/dev/null | awk 'NR==1{{for(i=2;i<=NF;i++){{if($i==\"via\"||$i==\"dev\"){{printf \"%s %s \",$i,$(i+1); i++}}}}}}')\n\
+  [ -n \"$DEF\" ] && ip -$_AF route replace \"$SRV/$_PFX\" $DEF 2>&1 | logger -t amneziavpn-adwaita || true\n\
 fi\n"
                 ),
                 format!(
                     "SRV=$(getent hosts {clean_host} 2>/dev/null | awk '{{print $1; exit}}')\n\
 if [ -n \"$SRV\" ]; then\n\
   case \"$SRV\" in\n\
-    *:*) _PFX=128 ;;\n\
-    *)   _PFX=32  ;;\n\
+    *:*) _PFX=128 _AF=6 ;;\n\
+    *)   _PFX=32  _AF=4 ;;\n\
   esac\n\
-  ip route del \"$SRV/$_PFX\" 2>/dev/null || true\n\
+  ip -$_AF route del \"$SRV/$_PFX\" 2>/dev/null || true\n\
 fi\n"
                 ),
             )
         }
     };
 
-    let append_batch = |out: &mut String, ver: &str, routes: &[&str], op: &str| {
+    let append_batch = |out: &mut String, ver: &str, routes: &[&str]| {
         if routes.is_empty() {
             return;
         }
-        out.reserve(routes.len() * (26 + iface.len()) + 96);
+        out.reserve(routes.len() * (30 + iface.len()) + 96);
         let _ = writeln!(
             out,
-            "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"
+            "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | head -n 20 | logger -t amneziavpn-adwaita"
         );
         for c in routes {
-            let _ = writeln!(out, "route {op} {c} dev {iface}");
+            let _ = writeln!(out, "route replace {c} dev {iface}");
         }
         out.push_str("AMZEOF\n");
     };
@@ -667,42 +716,65 @@ fi\n"
             .join(" ");
         (
             format!(
-                "resolvectl dns {iface} {dns_str} 2>&1 | logger -t amneziavpn-adwaita || true\n\
-resolvectl domain {iface} '~.' 2>&1 | logger -t amneziavpn-adwaita || true\n"
+                "if command -v resolvectl >/dev/null 2>&1; then\n\
+  resolvectl dns {iface} {dns_str} 2>&1 | logger -t amneziavpn-adwaita || true\n\
+  resolvectl domain {iface} '~.' 2>&1 | logger -t amneziavpn-adwaita || true\n\
+fi\n"
             ),
-            format!("resolvectl revert {iface} 2>/dev/null || true\n"),
+            format!(
+                "command -v resolvectl >/dev/null 2>&1 && resolvectl revert {iface} 2>/dev/null || true\n"
+            ),
         )
     };
 
-    let est = cidrs.len() * (26 + iface.len()) + bypass_add.len() + dns_up.len() + 192;
+    let est = cidrs.len() * (30 + iface.len()) + bypass_add.len() + dns_up.len() + 192;
     let mut postup = String::with_capacity(est);
     postup.push_str("#!/bin/bash\n# amneziavpn-adwaita whitelist: route listed CIDRs through VPN\n");
     postup.push_str(&bypass_add);
     postup.push_str(&dns_up);
-    append_batch(&mut postup, "4", &v4, "add");
-    append_batch(&mut postup, "6", &v6, "add");
+    append_batch(&mut postup, "4", &v4);
+    append_batch(&mut postup, "6", &v6);
 
-    let mut postdown = String::with_capacity(est);
+    // Kernel automatically drops dev <iface> routes when awg-quick deletes the link;
+    // flush only if the link still exists, avoiding 10k failing `route del` calls.
+    let mut postdown = String::with_capacity(bypass_del.len() + dns_down.len() + 256);
     postdown.push_str("#!/bin/bash\n# amneziavpn-adwaita whitelist: remove VPN routes\n");
     postdown.push_str(&bypass_del);
-    append_batch(&mut postdown, "4", &v4, "del");
-    append_batch(&mut postdown, "6", &v6, "del");
+    let _ = writeln!(
+        postdown,
+        "if [ -d /sys/class/net/{iface} ]; then\n\
+  ip -4 route flush dev {iface} 2>/dev/null || true\n\
+  ip -6 route flush dev {iface} 2>/dev/null || true\n\
+fi"
+    );
     postdown.push_str(&dns_down);
 
     (postup, postdown)
 }
 
+fn normalize_cidr_entry(entry: &str) -> Option<String> {
+    if let Ok(net) = entry.parse::<IpNet>() {
+        return Some(net.to_string());
+    }
+    if let Ok(addr) = entry.parse::<IpAddr>() {
+        let pfx = if addr.is_ipv6() { 128 } else { 32 };
+        return Some(format!("{addr}/{pfx}"));
+    }
+    None
+}
+
 fn parse_iplist(text: &str) -> Vec<String> {
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for raw in text.lines() {
         let s = raw.split('#').next().unwrap_or("").trim();
         if s.is_empty() {
             continue;
         }
-        if s.contains('/') {
-            out.push(s.to_string());
-        } else {
-            out.push(format!("{s}/32"));
+        if let Some(normalized) = normalize_cidr_entry(s)
+            && seen.insert(normalized.clone())
+        {
+            out.push(normalized);
         }
     }
     out
@@ -780,8 +852,9 @@ pub fn build_conf(profile: &Profile, iface: &str) -> BuildResult {
 
     if profile.split_mode == SplitMode::Whitelist && !cidrs.is_empty() {
         for ip in &dns_servers {
-            let with_pfx = format!("{ip}/32");
-            if !cidrs.iter().any(|c| c == &with_pfx || c == ip) {
+            if let Some(with_pfx) = normalize_cidr_entry(ip)
+                && !cidrs.iter().any(|c| c == &with_pfx)
+            {
                 cidrs.push(with_pfx);
             }
         }
@@ -798,7 +871,7 @@ pub fn build_conf(profile: &Profile, iface: &str) -> BuildResult {
         conf = set_allowed_ips(&conf, &full_tunnel, 50);
         conf = set_iface_field(&conf, re_postup(), &format!("PostUp   = {up_path}"));
         conf = set_iface_field(&conf, re_postdown(), &format!("PostDown = {down_path}"));
-        (postup, postdown) = build_iprules_scripts(&cidrs);
+        (postup, postdown) = build_blacklist_scripts(&cidrs);
     } else {
         conf = re_postup().replace_all(&conf, "").into_owned();
         conf = re_postdown().replace_all(&conf, "").into_owned();
@@ -807,7 +880,7 @@ pub fn build_conf(profile: &Profile, iface: &str) -> BuildResult {
 
     // ---- Kill switch ----
     if profile.kill_switch {
-        let (ks_up, ks_down) = build_killswitch_scripts(iface);
+        let (ks_up, ks_down) = build_killswitch_scripts(iface, &profile.host, profile.port);
         postup = [postup, ks_up]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -1555,10 +1628,11 @@ Endpoint = vpn.example:51820
         assert!(res.postup.contains("# amneziavpn-adwaita whitelist:"));
         assert!(res.postup.contains("'evil.example; rm -rf /'"));
         assert!(res.postup.contains("resolvectl dns awg0 1.1.1.1 8.8.8.8"));
-        assert!(res.postup.contains("route add 10.10.0.0/16 dev awg0"));
-        assert!(res.postup.contains("route add 192.0.2.10/32 dev awg0"));
-        assert!(res.postup.contains("route add 1.1.1.1/32 dev awg0"));
+        assert!(res.postup.contains("route replace 10.10.0.0/16 dev awg0"));
+        assert!(res.postup.contains("route replace 192.0.2.10/32 dev awg0"));
+        assert!(res.postup.contains("route replace 1.1.1.1/32 dev awg0"));
         assert!(res.postup.contains("ip -6 -force -batch -"));
+        assert!(res.postdown.contains("ip -4 route flush dev awg0"));
         assert!(res.postdown.contains("resolvectl revert awg0"));
     }
 
@@ -1572,17 +1646,42 @@ Endpoint = vpn.example:51820
             conf: AWG10_CONF.into(),
             mtu: 1380,
             split_mode: SplitMode::Blacklist,
-            split_list: "192.168.10.0/24\n2001:db8:1::/48\n".into(),
+            split_list: "192.168.10.0/24\n2001:db8:1::/48\n2001:db8::9\nnot-an-ip\n192.168.10.0/24\n".into(),
             ..Default::default()
         };
         let res = build_conf(&profile, "awg0");
         assert!(res.conf.contains("MTU = 1380"));
         assert!(!res.conf.contains("DNS = "));
-        assert!(res.postup.contains("ip -4 -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"));
-        assert!(res.postup.contains("rule add to 192.168.10.0/24 lookup main priority 50"));
-        assert!(res.postup.contains("ip -6 -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"));
-        assert!(res.postup.contains("rule add to 2001:db8:1::/48 lookup main priority 50"));
-        assert!(res.postdown.contains("rule del to 192.168.10.0/24 lookup main priority 50"));
+        assert!(res.postup.contains("ip -4 -force -batch - 2>&1 << AMZEOF"));
+        assert!(res.postup.contains("route replace 192.168.10.0/24 ${DEF4}table 51821"));
+        assert_eq!(res.postup.matches("192.168.10.0/24").count(), 1, "deduplicated");
+        assert!(!res.postup.contains("not-an-ip"), "invalid entries skipped");
+        assert!(res.postup.contains("ip -4 rule add from all lookup 51821 priority 50"));
+        assert!(res.postup.contains("ip -6 -force -batch - 2>&1 << AMZEOF"));
+        assert!(res.postup.contains("route replace 2001:db8:1::/48 ${DEF6}table 51821"));
+        assert!(res.postup.contains("route replace 2001:db8::9/128 ${DEF6}table 51821"));
+        assert!(res.postup.contains("ip -6 rule add from all lookup 51821 priority 50"));
+        assert!(res.postdown.contains("ip -4 rule del priority 50"));
+        assert!(res.postdown.contains("ip -4 route flush table 51821"));
+        assert!(res.postdown.contains("ip -6 route flush table 51821"));
+    }
+
+    #[test]
+    fn test_kill_switch_allows_endpoint_and_separates_v4_v6() {
+        let profile = Profile {
+            name: "t".into(),
+            host: "31.77.183.118".into(),
+            port: 43195,
+            dns: ["1.1.1.1".into(), String::new()],
+            conf: AWG31_CONF.into(),
+            kill_switch: true,
+            ..Default::default()
+        };
+        let res = build_conf(&profile, "awg0");
+        assert!(res.postup.contains("iptables -A AMZ_KILLSWITCH -d 31.77.183.118/32 -p udp --dport 43195 -j ACCEPT"));
+        assert!(res.postup.contains("iptables -A AMZ_KILLSWITCH -m mark ! --mark 0 -j ACCEPT"));
+        assert!(res.postup.contains("ip6tables -A AMZ_KILLSWITCH -d fe80::/10 -j ACCEPT"));
+        assert!(!res.postup.contains("ip6tables -A AMZ_KILLSWITCH -d 10.0.0.0/8"));
     }
 
     #[test]

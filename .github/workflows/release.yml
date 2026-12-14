@@ -117,7 +117,7 @@ jobs:
       - name: Install build dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel git tar rust gtk4 libadwaita pkgconf
+            base-devel git tar rust gtk4 libadwaita pkgconf iproute2 polkit sudo
           useradd -m builder
 
       - uses: actions/checkout@v4

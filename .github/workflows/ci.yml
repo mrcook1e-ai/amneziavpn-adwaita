@@ -23,9 +23,9 @@ jobs:
 
       - name: Shell syntax & version check
         run: |
-          bash -n packaging/build-rpm packaging/build-deb packaging/build-arch \
+          bash -n helper/amnezia-vpn-helper packaging/build-rpm packaging/build-deb packaging/build-arch \
             packaging/check-version packaging/release-notes install-system.sh
-          version=$(awk '/^\[workspace\.package\]/{f=1;next}/^\[/{f=0}f&&/^version/{gsub(/.*"/,"");gsub(/".*/,"");print;exit}' Cargo.toml)
+          version=$(awk '/^\[workspace\.package\]/{f=1;next}/^\[/{f=0}f&&/^version/{gsub(/.*=[[:space:]]*"/,"");gsub(/".*/,"");print;exit}' Cargo.toml)
           packaging/check-version "$version"
 
       - name: Run tests
@@ -115,7 +115,7 @@ jobs:
       - name: Install build dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel git tar rust gtk4 libadwaita pkgconf
+            base-devel git tar rust gtk4 libadwaita pkgconf iproute2 polkit sudo
           useradd -m builder
 
       - uses: actions/checkout@v4

@@ -494,6 +494,13 @@ impl Cockpit {
         self.refresh_state();
     }
 
+    /// Refresh profile-derived hero chips without resetting live traffic history or uptime.
+    pub fn update_profile_metadata(&self, profile: &Profile) {
+        self.state.borrow_mut().profile = Some(profile.clone());
+        self.w_proto_lbl.set_label(awg_version_label(&profile.conf));
+        self.refresh_state();
+    }
+
     /// Apply a MainWindow-owned cached tunnel snapshot on the GTK thread.
     pub fn set_status(&self, status: TunnelStatus) {
         {

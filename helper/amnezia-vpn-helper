@@ -12,20 +12,154 @@ export PATH
 export WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
 
 CONF_DIR=/etc/amnezia/amneziawg
+RUN_DIR=/var/run/wireguard
+BYPASS_TABLE=51821
+BYPASS_PRIO=50
 
 die() { echo "amnezia-vpn-helper: $*" >&2; exit 2; }
 validate_iface() {
     [[ "$1" =~ ^[a-zA-Z0-9_-]{1,15}$ ]] || die "invalid interface name: $1"
 }
 
+find_awg_go_pids() {
+    local target="$1"
+    local pid cmdline
+    for pid in /proc/[0-9]*; do
+        [[ -r "$pid/cmdline" ]] || continue
+        cmdline=$(tr '\0' ' ' < "$pid/cmdline" 2>/dev/null || true)
+        # Match exact binary name and exact trailing/standalone interface arg
+        if [[ "$cmdline" =~ (^|/)amneziawg-go([[:space:]]+-[a-zA-Z]+)*[[:space:]]+"$target"[[:space:]]*$ ]]; then
+            echo "${pid#/proc/}"
+        fi
+    done
+}
+
+kill_awg_go() {
+    local iface="$1"
+    local sig="${2:-TERM}"
+    local pid
+    while read -r pid; do
+        [[ -n "$pid" ]] && kill "-$sig" "$pid" 2>/dev/null || true
+    done < <(find_awg_go_pids "$iface")
+}
+
+cleanup_killswitch() {
+    local bin
+    for bin in iptables ip6tables; do
+        command -v "$bin" >/dev/null 2>&1 || continue
+        while "$bin" -D OUTPUT -j AMZ_KILLSWITCH 2>/dev/null; do :; done
+        "$bin" -F AMZ_KILLSWITCH 2>/dev/null || true
+        "$bin" -X AMZ_KILLSWITCH 2>/dev/null || true
+    done
+}
+
+cleanup_bypass_table() {
+    local af
+    for af in 4 6; do
+        while ip "-$af" rule del priority "$BYPASS_PRIO" 2>/dev/null; do :; done
+        ip "-$af" route flush table "$BYPASS_TABLE" 2>/dev/null || true
+    done
+}
+
+cleanup_iface_firewall() {
+    local iface="$1"
+    if command -v nft >/dev/null 2>&1; then
+        local tbl
+        while read -r tbl; do
+            [[ "$tbl" == *" wg-quick-$iface" ]] && nft delete "$tbl" 2>/dev/null || true
+        done < <(nft list tables 2>/dev/null || true)
+    fi
+}
+
+cleanup_orphan_awg_rules() {
+    # Remove any leftover awg-quick policy rules (suppress_prefixlength 0 / table 51820+)
+    local af rule tbl
+    for af in 4 6; do
+        while ip "-$af" rule del table main suppress_prefixlength 0 2>/dev/null; do :; done
+        while read -r rule; do
+            if [[ "$rule" =~ lookup[[:space:]]+(518[0-9]{2}) ]]; then
+                tbl="${BASH_REMATCH[1]}"
+                ip "-$af" rule del table "$tbl" 2>/dev/null || true
+                ip "-$af" route flush table "$tbl" 2>/dev/null || true
+            fi
+        done < <(ip "-$af" rule show 2>/dev/null || true)
+    done
+}
+
+any_awg_link_up() {
+    ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | grep -Eq '^awg[0-9]+$'
+}
+
+force_teardown_iface() {
+    local iface="$1"
+    local down_script="$CONF_DIR/.${iface}-postdown.sh"
+    local awg_rc=1
+
+    # 1. Try normal awg-quick down with a strict timeout so a stuck userspace
+    #    daemon or dead UAPI socket can never hang teardown for 60s.
+    if [[ -f "$CONF_DIR/$iface.conf" ]]; then
+        awg_rc=0
+        timeout 8 awg-quick down "$iface" </dev/null >/dev/null 2>&1 || awg_rc=$?
+    fi
+
+    # 2. If awg-quick down failed or timed out, run PostDown explicitly (idempotent).
+    if [[ "$awg_rc" -ne 0 && -x "$down_script" ]]; then
+        timeout 5 "$down_script" </dev/null >/dev/null 2>&1 || true
+    fi
+
+    # 3. Always clean per-interface DNS, nftables, link, socket, and stuck daemon.
+    if command -v resolvectl >/dev/null 2>&1; then
+        resolvectl revert "$iface" 2>/dev/null || true
+    fi
+    cleanup_iface_firewall "$iface"
+
+    if [[ -d "/sys/class/net/$iface" || -e "$RUN_DIR/$iface.sock" ]]; then
+        kill_awg_go "$iface" TERM
+        ip link delete dev "$iface" 2>/dev/null || true
+        rm -f "$RUN_DIR/$iface.sock"
+
+        # Wait up to 1.5s for the TUN device to vanish; escalate to SIGKILL at 0.5s.
+        local i
+        for i in $(seq 1 30); do
+            [[ ! -d "/sys/class/net/$iface" ]] && break
+            if [[ "$i" -eq 10 ]]; then
+                kill_awg_go "$iface" KILL
+                ip link delete dev "$iface" 2>/dev/null || true
+                rm -f "$RUN_DIR/$iface.sock"
+            fi
+            sleep 0.05
+        done
+    fi
+
+    # 4. If no managed awg* tunnel remains active, ensure global split/killswitch
+    #    rules cannot be left behind.
+    if ! any_awg_link_up; then
+        cleanup_killswitch
+        cleanup_bypass_table
+        cleanup_orphan_awg_rules
+    fi
+}
+
 cmd="${1:-}"
 iface="${2:-}"
 
 if [[ "$cmd" == "clean-stale" ]]; then
-    # Stop and remove all awg* interfaces and configs that are managed or leftover
-    for link in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^awg[0-9]+$' || true); do
-        awg-quick down "$link" 2>/dev/null || ip link delete "$link" 2>/dev/null || true
+    # Tear down all active or stuck awg* links
+    for link in $(ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | grep -E '^awg[0-9]+$' || true); do
+        force_teardown_iface "$link"
     done
+    # Also remove any orphaned UAPI sockets and daemons without a netdev
+    if [[ -d "$RUN_DIR" ]]; then
+        for sock in "$RUN_DIR"/awg*.sock; do
+            [[ -e "$sock" ]] || continue
+            base=$(basename "$sock" .sock)
+            kill_awg_go "$base" KILL
+            rm -f "$sock"
+        done
+    fi
+    cleanup_killswitch
+    cleanup_bypass_table
+    cleanup_orphan_awg_rules
     rm -rf "$CONF_DIR"/* "$CONF_DIR"/.* 2>/dev/null || true
     echo "cleaned"
     exit 0
@@ -40,8 +174,8 @@ case "$cmd" in
         #   - plain conf text (all mode — no PostUp scripts)
         #   - multipart payload with section-marker lines:
         #       AMZCONF       → WireGuard conf text
-        #       AMZPOSTUP     → PostUp bash script (whitelist / blacklist mode)
-        #       AMZPOSTDOWN   → PostDown bash script (whitelist / blacklist mode)
+        #       AMZPOSTUP     → PostUp bash script (whitelist / blacklist / killswitch)
+        #       AMZPOSTDOWN   → PostDown bash script (whitelist / blacklist / killswitch)
         mkdir -p "$CONF_DIR"
         umask 077
 
@@ -91,24 +225,40 @@ case "$cmd" in
                 rm -f "$down_path"
             fi
         else
-            # ---- Plain conf (all / whitelist mode) ----
+            # ---- Plain conf (full tunnel without kill switch) ----
             tmp="$CONF_DIR/.$iface.conf.tmp"
             printf '%s' "$stdin_content" > "$tmp"
             mv -f "$tmp" "$CONF_DIR/$iface.conf"
             chown root:root "$CONF_DIR/$iface.conf"
             chmod 600 "$CONF_DIR/$iface.conf"
-            # Remove any leftover scripts from a previous blacklist config
             rm -f "$CONF_DIR/.${iface}-postup.sh" "$CONF_DIR/.${iface}-postdown.sh"
         fi
         ;;
     up)
-        exec awg-quick up "$iface"
+        # Clear any dead/stale interface or socket for this slot before bringing up.
+        if [[ -d "/sys/class/net/$iface" || -e "$RUN_DIR/$iface.sock" ]]; then
+            force_teardown_iface "$iface"
+        fi
+
+        # Capture awg-quick output to a regular file rather than passing the
+        # parent's stdout/stderr pipes directly: amneziawg-go daemonizes and
+        # may inherit open FDs, which would otherwise keep Rust's pipe readers
+        # blocked forever after helper exits.
+        log_tmp=$(mktemp /tmp/amz-up.XXXXXX)
+        trap 'rm -f "$log_tmp"' EXIT
+        rc=0
+        timeout 25 awg-quick up "$iface" </dev/null >"$log_tmp" 2>&1 || rc=$?
+        if [[ "$rc" -ne 0 ]]; then
+            cat "$log_tmp" >&2
+            force_teardown_iface "$iface"
+            exit "$rc"
+        fi
         ;;
     down)
-        exec awg-quick down "$iface"
+        force_teardown_iface "$iface"
         ;;
     status)
-        if ip -j link show "$iface" >/dev/null 2>&1; then
+        if [[ -d "/sys/class/net/$iface" ]]; then
             echo "up"
         else
             echo "down"

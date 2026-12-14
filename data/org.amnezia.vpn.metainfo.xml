@@ -23,7 +23,8 @@
       <description>
         <p>Rewrote the client in Rust (amneziavpn-adwaita) on top of GTK4 and libadwaita with a redesigned GNOME HIG interface and Adwaita-weighted Tabler symbolic icons.</p>
         <p>Switched system tray integration to native D-Bus StatusNotifierItem (ksni), dropping GTK3 and libayatana-appindicator-gtk3 dependencies.</p>
-        <p>Added direct sysfs polling for tunnel status and traffic counters and high-performance split-tunnel script generation.</p>
+        <p>Added direct sysfs polling for tunnel status and traffic counters, O(1) split-tunnel routing table teardown, fixed IPv4/IPv6 Kill Switch rules, and bounded helper teardown to prevent hangs or stale interfaces.</p>
+        <p>Added native binary packages for Fedora (RPM), Ubuntu 24.04 and Debian 13 (DEB), and Arch Linux (PKGBUILD / .pkg.tar.zst).</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-08-29">

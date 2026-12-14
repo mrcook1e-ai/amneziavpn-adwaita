@@ -91,9 +91,11 @@ fn perf_build_conf_whitelist_10k_cidrs() {
     );
 
     assert!(res.conf.contains("Table = off"));
-    assert!(res.postup.contains("route add 10.0.0.0/24 dev awg0"));
-    assert!(res.postup.contains("route add 2001:db8:abcd::/48 dev awg0"));
+    assert!(res.postup.contains("route replace 10.0.0.0/24 dev awg0"));
+    assert!(res.postup.contains("route replace 2001:db8:abcd::/48 dev awg0"));
     assert!(res.postup.contains("AMZ_KILLSWITCH"));
+    // Whitelist postdown stays O(1) (no 10k failing route del lines)
+    assert!(res.postdown.len() < 2048, "whitelist postdown should be O(1)");
     assert!(
         elapsed < budget(50, 400),
         "build_conf whitelist 10k CIDRs too slow: {elapsed:?}"
@@ -111,8 +113,11 @@ fn perf_build_conf_whitelist_10k_cidrs() {
         res_bl.postup.len() / 1024
     );
 
-    assert!(res_bl.postup.contains("rule add to 10.0.0.0/24 lookup main priority 50"));
-    assert!(res_bl.postup.contains("rule add to 2001:db8:abcd::/48 lookup main priority 50"));
+    assert!(res_bl.postup.contains("route replace 10.0.0.0/24 ${DEF4}table 51821"));
+    assert!(res_bl.postup.contains("route replace 2001:db8:abcd::/48 ${DEF6}table 51821"));
+    assert!(res_bl.postup.contains("ip -4 rule add from all lookup 51821 priority 50"));
+    assert!(res_bl.postdown.contains("ip -4 route flush table 51821"));
+    assert!(res_bl.postdown.len() < 2048, "blacklist postdown should be O(1)");
     assert!(
         elapsed_bl < budget(50, 400),
         "build_conf blacklist 10k CIDRs too slow: {elapsed_bl:?}"
