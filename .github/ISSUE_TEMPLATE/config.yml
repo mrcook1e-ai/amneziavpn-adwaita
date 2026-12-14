@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Setup Help (Q&A)
+    url: https://github.com/mrcook1e-ai/amneziavpn-adwaita/discussions/categories/q-a
+    about: Ask about installation, amneziawg-go / amneziawg-tools, split tunneling, DNS, Kill Switch, or tray integration.
+  - name: Feature Ideas & UI Suggestions
+    url: https://github.com/mrcook1e-ai/amneziavpn-adwaita/discussions/categories/ideas
+    about: Suggest new features, UX improvements, or packaging for additional Linux distributions.
+  - name: Show and Tell
+    url: https://github.com/mrcook1e-ai/amneziavpn-adwaita/discussions/categories/show-and-tell
+    about: Share your Linux desktop setup, routing lists, or community packages (AUR / COPR / PPA).

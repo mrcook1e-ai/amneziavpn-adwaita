@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a crash, connection issue, split-tunneling bug, or UI glitch
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security reminder:** Never paste your `PrivateKey`, `PresharedKey`, or raw `vpn://` link in public issues.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug and how to reproduce it.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Amnezia VPN version
+      placeholder: e.g. 0.4.0 (Fedora RPM / Ubuntu DEB / Debian DEB / Arch / source)
+    validations:
+      required: true
+
+  - type: input
+    id: distro
+    attributes:
+      label: Linux distribution & desktop environment
+      placeholder: e.g. Fedora 44 (GNOME Wayland), Ubuntu 24.04, Arch (Hyprland)
+    validations:
+      required: true
+
+  - type: input
+    id: stack
+    attributes:
+      label: AmneziaWG stack versions
+      description: Output of `awg --version && amneziawg-go --version`
+      placeholder: e.g. amneziawg-tools v3.1 / amneziawg-go v3.1
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (redacted)
+      description: Copy from the in-app Logs dialog or `journalctl -t amneziavpn-adwaita` — remove any keys or private IPs first.
+      render: shell
+    validations:
+      required: false
