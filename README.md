@@ -1,84 +1,166 @@
-# Amnezia VPN (`amneziavpn-adwaita`)
+<h1 align="center">
+  <img src="assets/brand/header.svg" alt="Amnezia VPN — Native GTK4 / libadwaita Client for AmneziaWG" width="100%">
+</h1>
 
-GTK4 + libadwaita клиент для AmneziaWG на Rust. Linux-only, тонкая обёртка над `awg-quick`.
+<p><strong>English</strong> · <a href="README.ru.md">Русский</a></p>
 
-## Что умеет
+<p>
+  <a href="https://github.com/mrcook1e-ai/amneziavpn-adwaita/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mrcook1e-ai/amneziavpn-adwaita/ci.yml?branch=master&style=flat-square&label=ci&labelColor=2A2A2A" alt="CI status"></a>
+  <a href="https://github.com/mrcook1e-ai/amneziavpn-adwaita/releases"><img src="https://img.shields.io/badge/packages-RPM%20%7C%20DEB%20%7C%20Arch-050505?style=flat-square&labelColor=2A2A2A" alt="Packages: RPM, DEB, Arch"></a>
+  <img src="https://img.shields.io/badge/stack-Rust%20%7C%20GTK4%20%7C%20libadwaita-050505?style=flat-square&labelColor=2A2A2A" alt="Rust, GTK4, libadwaita">
+  <img src="https://img.shields.io/badge/protocol-AWG%201.0%E2%80%933.1-050505?style=flat-square&labelColor=2A2A2A" alt="AWG 1.0–3.1">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-050505?style=flat-square&labelColor=2A2A2A" alt="MIT license"></a>
+</p>
 
-- Импорт `vpn://…` ключей и `.conf` профилей AmneziaWG (1.0 / 1.5 / 2.0 / 3.1)
-- Список профилей и настройки сервера (split tunneling, DNS, Kill Switch)
-- Connect / Disconnect через privileged helper (`sudo -n` / Polkit)
-- Прямой опрос статуса туннеля и счётчиков трафика из sysfs
-- Нативный D-Bus трей (`StatusNotifierItem` через `ksni`, без GTK3 и `libayatana-appindicator`)
-- Хранение профилей в `~/.config/amneziavpn-adwaita/profiles.json`
+<p>
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="DESIGN.md">Design</a> ·
+  <a href="AGENTS.md">Agent Guide</a> ·
+  <a href="docs/PACKAGING.md">Packaging</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## Установка (Fedora RPM)
+---
 
-```sh
-# собрать из исходников
-packaging/build-rpm
+**Amnezia VPN** (`amneziavpn-adwaita`) is a fast, native **Rust + GTK4 / libadwaita** desktop client for **AmneziaWG** on Linux. It replaces heavy Qt/Electron clients with a lightweight GNOME-native interface, direct sysfs telemetry, split tunneling, Kill Switch, and a native D-Bus system tray.
 
-# поставить
-sudo dnf install ./dist/rpm/$(uname -m)/amnezia-vpn-*.rpm
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/main-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/main-light.png">
+    <img src="assets/screenshots/main-dark.png" alt="Amnezia VPN main cockpit view" width="100%">
+  </picture>
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="assets/screenshots/main-light.png" alt="Adaptive light theme" width="100%">
+      <p align="center"><sub>Adaptive Light / Dark Libadwaita theme</sub></p>
+    </td>
+    <td width="50%">
+      <img src="assets/screenshots/routing-dark.png" alt="Routing, DNS presets, and Kill Switch" width="100%">
+      <p align="center"><sub>Split tunneling, DNS presets &amp; Kill Switch</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="assets/screenshots/details-dark.png" alt="Profile details with masked secrets" width="100%">
+      <p align="center"><sub>Profile metadata, masked keys &amp; .conf export</sub></p>
+    </td>
+    <td width="50%">
+      <img src="assets/screenshots/logs-dark.png" alt="Live logs and journald viewer" width="100%">
+      <p align="center"><sub>Live JSONL + journald logs with level filters</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Features
+
+- **Native Rust + GTK4 / libadwaita**: Fast startup, low memory footprint, zero Python or GTK3 runtime dependencies.
+- **Full AmneziaWG 1.0 – 3.1 support**: Automatic protocol detection (`WG`, `AWG 1.0`, `1.5`, `2.0`, `3.1`) with preflight checks for `amneziawg-go` and `awg-quick`.
+- **One-click import**: Paste `vpn://` links or open `.conf` files inline without intrusive modals.
+- **Split tunneling & Kill Switch**: Full tunnel, Whitelist, or Blacklist routing via fast batched `ip -batch` scripts (`ip rule` priority 50), quick DNS presets (`Cloudflare`, `Quad9`, `Google`, `AdGuard`, custom), and `AMZ_KILLSWITCH` leak protection.
+- **Live cockpit telemetry**: Zero-fork `/sys/class/net` traffic counters, handshake freshness, uptime, and a smooth Bézier throughput sparkline.
+- **Native D-Bus tray**: Built with `ksni` (`StatusNotifierItem`) — works on GNOME (AppIndicator), KDE Plasma, Hyprland/Waybar, and Sway (`amnezia-vpn --minimized`).
+- **Secure by default**: `0600` atomic profile storage, masked private/preshared keys in UI, and a minimal `sudo -n` helper restricted strictly to `/usr/libexec/amnezia-vpn-helper`.
+
+---
+
+## Install (`x86_64` / `amd64`)
+
+Prebuilt packages for Fedora, Ubuntu, Debian, and Arch Linux are attached to every [GitHub Release](https://github.com/mrcook1e-ai/amneziavpn-adwaita/releases) together with `SHA256SUMS.txt`.
+
+### Fedora (41+)
+
+Download `amnezia-vpn-<version>-1.fc*.x86_64.rpm` from [Releases](https://github.com/mrcook1e-ai/amneziavpn-adwaita/releases):
+
+```bash
+sudo dnf install ./amnezia-vpn-*.x86_64.rpm
 ```
 
-### Требования к AmneziaWG-стеку (AWG 3.1)
+### Ubuntu 24.04 LTS / Debian 13 (Trixie)
 
-Нужны **только для профилей AWG 3.1**. С пакетами Fedora (`amneziawg-tools`
-1.0.x) клиент работает — просто без 3.1: профили 1.0 / 1.5 / 2.0 поднимаются
-как обычно, а 3.1 отклоняется до запуска туннеля с указанием, какой бинарь
-устарел. Поэтому RPM не требует `>= 3.1` жёстко: такой пакет было бы
-невозможно установить, ведь 3.1 не собирает ни один дистрибутив.
+Download the matching `.deb` (`ubuntu24.04` or `debian13`) from [Releases](https://github.com/mrcook1e-ai/amneziavpn-adwaita/releases):
 
-Для 3.1 пакеты Fedora **непригодны**: `amneziawg-tools` 1.0.x не знает ключей
-`HeaderProtectionKey`, `RandomTrailers`, `DisableCookies` и диапазонного
-`PersistentKeepalive`, а `amneziawg-dkms` 1.0.x — это ядро AWG 1.0-эры.
-Ставьте стек из исходников:
-
-```sh
-# data plane: amneziawg-go v3.1 (go >= 1.25)
-git clone --branch v3.1.20260828 https://github.com/amnezia-vpn/amneziawg-go
-cd amneziawg-go && make && sudo install -m0755 amneziawg-go /usr/local/bin/
-
-# control plane: amneziawg-tools master (awg / awg-quick)
-git clone https://github.com/amnezia-vpn/amneziawg-tools
-cd amneziawg-tools/src && make && sudo make install PREFIX=/usr
-
-# убрать 1.0-модуль, иначе awg-quick предпочтёт его userspace-ядру
-sudo dnf remove -y amneziawg-dkms
+```bash
+sudo apt install ./amnezia-vpn_*_amd64.deb
 ```
 
-Проверка: `awg --version` и `amneziawg-go --version` должны показать `v3.1.x`.
-Ядро v3 обратно совместимо — один бинарь обслуживает конфиги 1.0 / 1.5 / 2.0 / 3.1.
-Helper пинит data plane через `WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go`
-и намеренно не делает `modprobe amneziawg`.
+### Arch Linux
 
-Пакет ставит:
+Download `amnezia-vpn-<version>-1-x86_64.pkg.tar.zst` from [Releases](https://github.com/mrcook1e-ai/amneziavpn-adwaita/releases):
 
-- GUI: `/usr/bin/amnezia-vpn`
-- helper: `/usr/libexec/amnezia-vpn-helper`
-- polkit + sudoers
-- desktop entry + icons + AppStream metainfo
-
-## Запуск из исходников
-
-```sh
-sudo dnf install -y cargo rust gtk4-devel libadwaita-devel pkgconf-pkg-config polkit sudo
-# amneziawg-tools/amneziawg-go — из исходников, см. раздел выше
-sudo ./install-system.sh   # helper + polkit + sudoers + icons + desktop entry
-cargo build --release
-cargo run --release
+```bash
+sudo pacman -U ./amnezia-vpn-*.pkg.tar.zst
 ```
 
-## Сборка RPM
+Or build from the included `PKGBUILD`:
 
-```sh
-packaging/build-rpm
-# артефакты: dist/rpm/<arch>/*.rpm и dist/rpm/*.src.rpm
+```bash
+cd packaging/arch
+makepkg -si
 ```
 
-## Архитектура
+### AmneziaWG Runtime Stack (AWG 1.0 – 3.1)
 
-- `crates/amneziavpn-adwaita-core` — декодер `vpn://…`, парсер конфигов, хранилище профилей, логирование, preflight и управление туннелем через helper/sysfs
-- `crates/amneziavpn-adwaita` — GTK4 / libadwaita GUI и нативный D-Bus трей (`ksni`)
-- `helper/amnezia-vpn-helper` — privileged root helper для `awg-quick` и маршрутизации
-- `packaging/amnezia-vpn.spec` — Fedora RPM spec
+Amnezia VPN manages tunnels via `awg-quick` pinned to userspace **`amneziawg-go`** (avoiding legacy `amneziawg-dkms` kernel modules that silently drop AWG 2.0/3.1 parameters). Install both runtime binaries if not already present:
+
+- **Fedora**: `amneziawg-tools` + `amneziawg-go` (v3.1+) from [amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) / [amnezia-vpn/amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) or COPR.
+- **Ubuntu / Debian**: `amneziawg-tools` + `amneziawg-go` via PPA or built from upstream Go/C sources.
+- **Arch Linux**: `amneziawg-tools` and `amneziawg-go` from AUR.
+
+Verify your runtime stack:
+
+```bash
+awg --version && amneziawg-go --version
+```
+
+### Uninstall
+
+```bash
+# Fedora
+sudo dnf remove amnezia-vpn
+
+# Ubuntu / Debian
+sudo apt remove amnezia-vpn
+
+# Arch Linux
+sudo pacman -R amnezia-vpn
+```
+
+---
+
+## Build from Source
+
+Requires **Rust >= 1.85** (`edition = "2024"`), **GTK4 >= 4.14**, and **libadwaita >= 1.5**.
+
+```bash
+cargo build --release --locked
+sudo ./install-system.sh
+```
+
+To build distribution packages locally (`packaging/build-rpm`, `packaging/build-deb`, `packaging/build-arch`), see [docs/PACKAGING.md](docs/PACKAGING.md).
+
+---
+
+## Documentation & LLM-Friendly Development
+
+This repository is structured for independent maintenance by both human contributors and AI coding agents:
+
+| Guide | Purpose |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Canonical reference for AI coding agents (invariants, sharp edges, verification commands) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crate layout, `vpn://` parser, AWG 3.1 preflight, helper protocol, split-tunneling & Kill Switch |
+| [DESIGN.md](DESIGN.md) | GTK4 / libadwaita design contract, semantic tokens, filled-outline symbolic icon rules |
+| [docs/PACKAGING.md](docs/PACKAGING.md) | Building RPM, DEB, and Arch packages and cutting releases |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, test suite, and headless `gtk4-broadwayd` screenshot capture |
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).

@@ -1,4 +1,14 @@
+# Build artifacts
 /target
 /vendor
 build/
 dist/
+release-notes.md
+
+# Local agent / editor metadata
+.omo/
+.claude/
+.codegraph
+.DS_Store
+*.swp
+*~

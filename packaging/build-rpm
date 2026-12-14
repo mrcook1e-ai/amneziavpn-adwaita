@@ -32,6 +32,8 @@ tar --create \
     --directory="$repo_root" \
     --exclude-vcs \
     --exclude='./.omo' \
+    --exclude='./.claude' \
+    --exclude='./.codegraph' \
     --exclude='./dist' \
     --exclude='./target' \
     --exclude='./vendor' \

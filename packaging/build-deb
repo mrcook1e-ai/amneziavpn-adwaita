@@ -1,0 +1,130 @@
+#!/bin/bash
+# Build a Debian / Ubuntu .deb package for Amnezia VPN (amneziavpn-adwaita).
+# Usage: packaging/build-deb [distro-tag]
+#   Example: packaging/build-deb ubuntu24.04
+#            packaging/build-deb debian13
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+name=amnezia-vpn
+version=$(awk '
+    /^\[workspace\.package\]/ { in_ws = 1; next }
+    /^\[/ { in_ws = 0 }
+    in_ws && /^version[[:space:]]*=/ {
+        gsub(/.*=[[:space:]]*"/, ""); gsub(/".*/, ""); print; exit
+    }
+' "$repo_root/Cargo.toml")
+
+if [ -z "$version" ]; then
+    echo "failed to read [workspace.package] version from $repo_root/Cargo.toml" >&2
+    exit 1
+fi
+
+if [ $# -ge 1 ]; then
+    distro_tag=$1
+elif [ -r /etc/os-release ]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    distro_tag="${ID:-linux}${VERSION_ID:-}"
+else
+    distro_tag="linux"
+fi
+
+arch=$(dpkg --print-architecture)
+deb_version="${version}-1~${distro_tag}"
+output_dir="$repo_root/dist/deb"
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/${name}-deb.XXXXXX")
+pkg_root="$work_dir/${name}_${deb_version}_${arch}"
+
+cleanup() {
+    rm -rf "$work_dir"
+}
+trap cleanup EXIT
+
+if [ -n "${AMZ_PREBUILT_BIN:-}" ] && [ -x "$AMZ_PREBUILT_BIN" ]; then
+    bin_path="$AMZ_PREBUILT_BIN"
+else
+    (
+        cd "$repo_root"
+        cargo build --release --locked
+    )
+    bin_path="$repo_root/target/release/amnezia-vpn"
+fi
+
+mkdir -p "$pkg_root/DEBIAN" "$output_dir"
+
+install -Dpm 0755 "$bin_path" \
+    "$pkg_root/usr/bin/amnezia-vpn"
+install -Dpm 0755 "$repo_root/helper/amnezia-vpn-helper" \
+    "$pkg_root/usr/libexec/amnezia-vpn-helper"
+install -Dpm 0644 "$repo_root/data/org.amnezia.vpn.policy" \
+    "$pkg_root/usr/share/polkit-1/actions/org.amnezia.vpn.policy"
+install -Dpm 0644 "$repo_root/polkit/50-amnezia-vpn.rules" \
+    "$pkg_root/etc/polkit-1/rules.d/50-amnezia-vpn.rules"
+install -Dpm 0440 "$repo_root/sudoers/amnezia-vpn" \
+    "$pkg_root/etc/sudoers.d/amnezia-vpn"
+install -Dpm 0644 "$repo_root/data/org.amnezia.vpn.desktop" \
+    "$pkg_root/usr/share/applications/org.amnezia.vpn.desktop"
+install -Dpm 0644 "$repo_root/data/org.amnezia.vpn.metainfo.xml" \
+    "$pkg_root/usr/share/metainfo/org.amnezia.vpn.metainfo.xml"
+install -Dpm 0644 "$repo_root/data/icons/org.amnezia.vpn.svg" \
+    "$pkg_root/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn.svg"
+install -Dpm 0644 "$repo_root/data/icons/org.amnezia.vpn-dark.svg" \
+    "$pkg_root/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-dark.svg"
+install -Dpm 0644 "$repo_root/data/icons/org.amnezia.vpn-symbolic.svg" \
+    "$pkg_root/usr/share/icons/hicolor/symbolic/apps/org.amnezia.vpn-symbolic.svg"
+install -Dpm 0644 "$repo_root/data/icons/org.amnezia.vpn-tray.svg" \
+    "$pkg_root/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-tray.svg"
+install -Dpm 0644 "$repo_root/data/icons/org.amnezia.vpn-tray-dark.svg" \
+    "$pkg_root/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-tray-dark.svg"
+install -Dpm 0644 "$repo_root/LICENSE" \
+    "$pkg_root/usr/share/doc/amnezia-vpn/copyright"
+install -Dpm 0644 "$repo_root/README.md" \
+    "$pkg_root/usr/share/doc/amnezia-vpn/README.md"
+
+installed_kb=$(du -sk "$pkg_root" | awk '{print $1}')
+
+cat > "$pkg_root/DEBIAN/control" <<EOF
+Package: amnezia-vpn
+Version: ${deb_version}
+Section: net
+Priority: optional
+Architecture: ${arch}
+Installed-Size: ${installed_kb}
+Maintainer: mrcook1e <mrcook1e-ai@users.noreply.github.com>
+Homepage: https://github.com/mrcook1e-ai/amneziavpn-adwaita
+Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), iproute2, polkitd | policykit-1, sudo
+Recommends: amneziawg-tools
+Description: GTK4 / libadwaita desktop client for AmneziaWG VPN
+ Amnezia VPN is a native Rust, GTK4, and libadwaita desktop client for
+ AmneziaWG VPN profiles on Linux. Includes split tunneling, custom DNS,
+ Kill Switch, AWG 1.0-3.1 support, and a native D-Bus system tray.
+EOF
+
+cat > "$pkg_root/DEBIAN/conffiles" <<EOF
+/etc/polkit-1/rules.d/50-amnezia-vpn.rules
+/etc/sudoers.d/amnezia-vpn
+EOF
+
+cat > "$pkg_root/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+EOF
+chmod 0755 "$pkg_root/DEBIAN/postinst"
+
+cat > "$pkg_root/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] && [ -x /usr/libexec/amnezia-vpn-helper ]; then
+    /usr/libexec/amnezia-vpn-helper clean-stale >/dev/null 2>&1 || true
+fi
+EOF
+chmod 0755 "$pkg_root/DEBIAN/prerm"
+
+out_deb="$output_dir/${name}_${deb_version}_${arch}.deb"
+dpkg-deb --root-owner-group --build "$pkg_root" "$out_deb"
+echo "Built: $out_deb"

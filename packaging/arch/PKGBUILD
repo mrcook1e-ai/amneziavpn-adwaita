@@ -1,0 +1,85 @@
+# Maintainer: mrcook1e <mrcook1e-ai@users.noreply.github.com>
+pkgname=amnezia-vpn
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='Native GTK4 / libadwaita desktop client for AmneziaWG VPN (Rust)'
+arch=('x86_64')
+url='https://github.com/mrcook1e-ai/amneziavpn-adwaita'
+license=('MIT')
+depends=('gtk4' 'libadwaita' 'iproute2' 'polkit' 'sudo')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+    'amneziawg-tools: control plane (awg / awg-quick) for AmneziaWG tunnels'
+    'amneziawg-go: userspace data plane supporting AWG 1.0–3.1'
+)
+backup=(
+    'etc/polkit-1/rules.d/50-amnezia-vpn.rules'
+    'etc/sudoers.d/amnezia-vpn'
+)
+options=('!debug' '!lto')
+install=amnezia-vpn.install
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    local srcdir_name
+    if [ -d "${srcdir}/amneziavpn-adwaita-${pkgver}" ]; then
+        srcdir_name="amneziavpn-adwaita-${pkgver}"
+    else
+        srcdir_name="${pkgname}-${pkgver}"
+    fi
+    cd "${srcdir}/${srcdir_name}"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    local srcdir_name
+    if [ -d "${srcdir}/amneziavpn-adwaita-${pkgver}" ]; then
+        srcdir_name="amneziavpn-adwaita-${pkgver}"
+    else
+        srcdir_name="${pkgname}-${pkgver}"
+    fi
+    cd "${srcdir}/${srcdir_name}"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo build --release --frozen
+}
+
+package() {
+    local srcdir_name
+    if [ -d "${srcdir}/amneziavpn-adwaita-${pkgver}" ]; then
+        srcdir_name="amneziavpn-adwaita-${pkgver}"
+    else
+        srcdir_name="${pkgname}-${pkgver}"
+    fi
+    cd "${srcdir}/${srcdir_name}"
+
+    install -Dm755 target/release/amnezia-vpn \
+        "${pkgdir}/usr/bin/amnezia-vpn"
+    install -Dm755 helper/amnezia-vpn-helper \
+        "${pkgdir}/usr/libexec/amnezia-vpn-helper"
+    install -Dm644 data/org.amnezia.vpn.policy \
+        "${pkgdir}/usr/share/polkit-1/actions/org.amnezia.vpn.policy"
+    install -Dm644 polkit/50-amnezia-vpn.rules \
+        "${pkgdir}/etc/polkit-1/rules.d/50-amnezia-vpn.rules"
+    install -Dm440 sudoers/amnezia-vpn \
+        "${pkgdir}/etc/sudoers.d/amnezia-vpn"
+    install -Dm644 data/org.amnezia.vpn.desktop \
+        "${pkgdir}/usr/share/applications/org.amnezia.vpn.desktop"
+    install -Dm644 data/org.amnezia.vpn.metainfo.xml \
+        "${pkgdir}/usr/share/metainfo/org.amnezia.vpn.metainfo.xml"
+    install -Dm644 data/icons/org.amnezia.vpn.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn.svg"
+    install -Dm644 data/icons/org.amnezia.vpn-dark.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-dark.svg"
+    install -Dm644 data/icons/org.amnezia.vpn-symbolic.svg \
+        "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/org.amnezia.vpn-symbolic.svg"
+    install -Dm644 data/icons/org.amnezia.vpn-tray.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-tray.svg"
+    install -Dm644 data/icons/org.amnezia.vpn-tray-dark.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-tray-dark.svg"
+    install -Dm644 LICENSE \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 README.md \
+        "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}

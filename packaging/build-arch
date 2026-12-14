@@ -1,0 +1,57 @@
+#!/bin/bash
+# Build an Arch Linux .pkg.tar.zst package from the current working tree.
+# Must be run as a non-root user on Arch Linux (makepkg requirement).
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+name=amnezia-vpn
+version=$(awk '
+    /^\[workspace\.package\]/ { in_ws = 1; next }
+    /^\[/ { in_ws = 0 }
+    in_ws && /^version[[:space:]]*=/ {
+        gsub(/.*=[[:space:]]*"/, ""); gsub(/".*/, ""); print; exit
+    }
+' "$repo_root/Cargo.toml")
+
+if [ -z "$version" ]; then
+    echo "failed to read [workspace.package] version from $repo_root/Cargo.toml" >&2
+    exit 1
+fi
+
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/${name}-arch.XXXXXX")
+output_dir="$repo_root/dist/arch"
+
+cleanup() {
+    rm -rf "$work_dir"
+}
+trap cleanup EXIT
+
+mkdir -p "$output_dir"
+
+tar --create --gzip \
+    --file="$work_dir/${name}-${version}.tar.gz" \
+    --directory="$repo_root" \
+    --exclude-vcs \
+    --exclude='./.omo' \
+    --exclude='./.claude' \
+    --exclude='./.codegraph' \
+    --exclude='./dist' \
+    --exclude='./target' \
+    --exclude='./vendor' \
+    --transform="s,^\.,${name}-${version}," \
+    .
+
+cp "$repo_root/packaging/arch/PKGBUILD" "$work_dir/PKGBUILD"
+cp "$repo_root/packaging/arch/amnezia-vpn.install" "$work_dir/amnezia-vpn.install"
+
+# Override source to use the local staged tarball and sync pkgver from Cargo.toml.
+sed -i "s/^pkgver=.*/pkgver=${version}/" "$work_dir/PKGBUILD"
+sed -i "s|^source=.*|source=(\"${name}-${version}.tar.gz\")|" "$work_dir/PKGBUILD"
+
+(
+    cd "$work_dir"
+    makepkg --cleanbuild --force --noconfirm
+)
+
+cp -a "$work_dir"/*.pkg.tar.zst "$output_dir/"
+echo "Built Arch package(s) in $output_dir"

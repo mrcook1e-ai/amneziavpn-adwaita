@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build and publish
+  verify:
+    name: Verify tag & tests
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
@@ -19,12 +19,10 @@ jobs:
             git tar rpm-build \
             rust cargo clippy \
             gtk4-devel libadwaita-devel pkgconf-pkg-config \
-            xorg-x11-server-Xvfb gh
+            xorg-x11-server-Xvfb
 
       - uses: actions/checkout@v4
 
-      # The tag, Cargo.toml and the AppStream metainfo must agree before
-      # anything is built — a mismatch here is cheaper than a wrong release.
       - name: Check version consistency
         run: packaging/check-version "${GITHUB_REF_NAME#v}"
 
@@ -34,8 +32,126 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+  rpm:
+    name: Build Fedora RPM
+    needs: verify
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False \
+            git tar rpm-build \
+            rust cargo \
+            gtk4-devel libadwaita-devel pkgconf-pkg-config
+
+      - uses: actions/checkout@v4
+
       - name: Build RPM
         run: packaging/build-rpm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-rpm
+          path: dist/rpm/**/*.rpm
+          if-no-files-found: error
+
+  deb-ubuntu:
+    name: Build Ubuntu 24.04 DEB
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config dpkg-dev \
+            libgtk-4-dev libadwaita-1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Ubuntu 24.04 DEB
+        run: packaging/build-deb ubuntu24.04
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-deb-ubuntu
+          path: dist/deb/*.deb
+          if-no-files-found: error
+
+  deb-debian:
+    name: Build Debian 13 DEB
+    needs: verify
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config dpkg-dev \
+            libgtk-4-dev libadwaita-1-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v4
+
+      - name: Build Debian 13 DEB
+        run: packaging/build-deb debian13
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-deb-debian
+          path: dist/deb/*.deb
+          if-no-files-found: error
+
+  arch:
+    name: Build Arch Package
+    needs: verify
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git tar rust gtk4 libadwaita pkgconf
+          useradd -m builder
+
+      - uses: actions/checkout@v4
+
+      - name: Build Arch package
+        run: |
+          chown -R builder:builder .
+          su - builder -c "cd '$PWD' && packaging/build-arch"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-arch
+          path: dist/arch/*.pkg.tar.zst
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [rpm, deb-ubuntu, deb-debian, arch]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Stage release files and checksums
+        run: |
+          mkdir -p staging
+          find release-assets -type f \( -name '*.rpm' -o -name '*.deb' -o -name '*.pkg.tar.zst' \) -exec cp -v {} staging/ \;
+          cp -v packaging/arch/PKGBUILD packaging/arch/amnezia-vpn.install staging/
+          (cd staging && sha256sum * > SHA256SUMS.txt)
+          ls -lh staging/
 
       - name: Collect release notes
         run: |
@@ -48,4 +164,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "Amnezia VPN ${GITHUB_REF_NAME#v}" \
             --notes-file release-notes.md \
-            $(find dist/rpm -name '*.rpm' -print)
+            staging/*

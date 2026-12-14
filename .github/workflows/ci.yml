@@ -7,12 +7,10 @@ on:
 
 jobs:
   test:
-    name: Tests
+    name: Test & Lint
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
-      # Dependencies come first: actions/checkout uses git when it is present.
-      # rpm-build supplies rpmspec, if needed for packaging checks.
       - name: Install dependencies
         run: |
           dnf -y install --setopt=install_weak_deps=False \
@@ -23,6 +21,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Shell syntax & version check
+        run: |
+          bash -n packaging/build-rpm packaging/build-deb packaging/build-arch \
+            packaging/check-version packaging/release-notes install-system.sh
+          version=$(awk '/^\[workspace\.package\]/{f=1;next}/^\[/{f=0}f&&/^version/{gsub(/.*"/,"");gsub(/".*/,"");print;exit}' Cargo.toml)
+          packaging/check-version "$version"
+
       - name: Run tests
         run: xvfb-run -a cargo test --workspace
 
@@ -30,7 +35,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
   rpm:
-    name: RPM
+    name: Fedora RPM
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
@@ -48,6 +53,80 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rpm
+          name: rpm-fedora
           path: dist/rpm/**/*.rpm
+          if-no-files-found: error
+
+  deb-ubuntu:
+    name: Ubuntu 24.04 DEB
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config dpkg-dev \
+            libgtk-4-dev libadwaita-1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Ubuntu 24.04 DEB
+        run: packaging/build-deb ubuntu24.04
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-ubuntu24.04
+          path: dist/deb/*.deb
+          if-no-files-found: error
+
+  deb-debian:
+    name: Debian 13 DEB
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config dpkg-dev \
+            libgtk-4-dev libadwaita-1-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v4
+
+      - name: Build Debian 13 DEB
+        run: packaging/build-deb debian13
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-debian13
+          path: dist/deb/*.deb
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux Package
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git tar rust gtk4 libadwaita pkgconf
+          useradd -m builder
+
+      - uses: actions/checkout@v4
+
+      - name: Build Arch package
+        run: |
+          chown -R builder:builder .
+          su - builder -c "cd '$PWD' && packaging/build-arch"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-pkg
+          path: dist/arch/*.pkg.tar.zst
           if-no-files-found: error

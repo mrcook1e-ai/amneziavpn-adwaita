@@ -1,9 +1,8 @@
 #!/bin/bash
-# Verify that a release version is consistent across the repository.
-#
-# The version literal lives in Cargo.toml ([workspace.package]); the AppStream
-# metainfo must carry a matching <release> entry so GNOME Software and the
-# release notes describe the build that is actually going out.
+# Verify that a release version is consistent across the repository:
+#   - Cargo.toml ([workspace.package])
+#   - data/org.amnezia.vpn.metainfo.xml (<release version="...">)
+#   - packaging/arch/PKGBUILD (pkgver=...)
 #
 # Usage: packaging/check-version <expected-version>
 set -euo pipefail
@@ -17,6 +16,7 @@ expected=$1
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cargo_toml="$repo_root/Cargo.toml"
 metainfo="$repo_root/data/org.amnezia.vpn.metainfo.xml"
+pkgbuild="$repo_root/packaging/arch/PKGBUILD"
 
 status=0
 
@@ -38,7 +38,13 @@ if ! grep -q "<release version=\"$expected\"" "$metainfo"; then
     status=1
 fi
 
+arch_version=$(awk -F '=' '/^pkgver=/ { print $2; exit }' "$pkgbuild")
+if [ "$arch_version" != "$expected" ]; then
+    echo "$pkgbuild declares pkgver='$arch_version', expected '$expected'" >&2
+    status=1
+fi
+
 if [ $status -eq 0 ]; then
-    echo "version $expected is consistent across Cargo.toml and metainfo.xml"
+    echo "version $expected is consistent across Cargo.toml, metainfo.xml, and PKGBUILD"
 fi
 exit $status
