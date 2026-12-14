@@ -1,0 +1,20 @@
+[package]
+name = "amnezia-adwaita"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description.workspace = true
+
+[[bin]]
+name = "amnezia-vpn"
+path = "src/main.rs"
+
+[dependencies]
+amnezia-adwaita-core = { path = "../amnezia-adwaita-core" }
+async-channel.workspace = true
+gtk4.workspace = true
+ksni.workspace = true
+libadwaita.workspace = true
+serde_json.workspace = true

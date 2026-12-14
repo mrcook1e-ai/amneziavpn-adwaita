@@ -1,0 +1,269 @@
+/* AmneziaVPN (amnezia-adwaita) — libadwaita custom styling */
+
+/* Sidebar server list — consistent row rhythm */
+.navigation-sidebar {
+    padding: 6px 8px;
+}
+
+.navigation-sidebar > row.amz-server-row {
+    min-height: 52px;
+    margin: 2px 0;
+    border-radius: 10px;
+    padding: 0;
+    border: none;
+    outline: none;
+    box-shadow: none;
+}
+
+/* Selection uses libadwaita fill; no extra focus ring on top of it */
+.navigation-sidebar > row.amz-server-row:selected {
+    outline: none;
+}
+
+.navigation-sidebar > row.amz-server-row:focus-visible:not(:selected) {
+    outline: 2px solid @accent_color;
+    outline-offset: -2px;
+}
+
+.amz-server-name {
+    font-weight: 600;
+    font-size: 0.95em;
+}
+
+.amz-server-host {
+    font-size: 0.8em;
+    opacity: 0.65;
+}
+
+/* Delete — subtle on selection, full contrast + destructive tint on hover/focus */
+.amz-del-btn {
+    opacity: 0;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    transition: opacity 140ms ease, color 140ms ease;
+}
+
+.amz-server-row:selected .amz-del-btn {
+    opacity: 0.45;
+}
+
+.amz-server-row:hover .amz-del-btn,
+.amz-server-row:focus-within .amz-del-btn,
+.amz-del-btn:hover,
+.amz-del-btn:focus,
+.amz-del-btn:focus-visible {
+    opacity: 1;
+}
+
+.amz-del-btn:hover {
+    color: @destructive_color;
+}
+
+.amz-del-btn:focus,
+.amz-del-btn:focus-visible {
+    outline: 2px solid @destructive_color;
+    outline-offset: 1px;
+}
+
+/* Status dot — fixed optical size (GTK4 has no max-width/max-height) */
+.amz-dot {
+    min-width: 8px;
+    min-height: 8px;
+    margin: 0 2px;
+    border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.25);
+    transition: background-color 150ms ease;
+}
+
+.amz-dot.up {
+    background-color: @success_color;
+}
+
+.amz-dot.down {
+    background-color: alpha(@window_fg_color, 0.25);
+}
+
+.amz-dot.busy {
+    background-color: @warning_color;
+}
+
+/* Protocol generation badge in the server list (AWG 1.0 / 1.5 / 2.0 / 3.1) */
+.amz-proto-badge {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: alpha(currentColor, 0.10);
+    opacity: 0.78;
+    font-size: 0.75em;
+    font-weight: 600;
+}
+
+/* Inline import panel — single separator managed by widget tree */
+.amz-import-box {
+    padding: 10px 10px 6px 10px;
+}
+
+/* Keep the submit arrow crisp accent even when entry shows validation error */
+row.error .amz-import-go {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+}
+
+/* Hero card on dashboard */
+.amz-hero {
+    padding: 20px 24px;
+}
+
+.amz-status-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.07);
+    transition: background-color 150ms ease;
+}
+
+.amz-status-pill.up {
+    background-color: alpha(@success_color, 0.15);
+}
+
+.amz-status-pill.busy {
+    background-color: alpha(@warning_color, 0.16);
+}
+
+.amz-status {
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.amz-status.up {
+    color: @success_color;
+}
+
+.amz-status.down {
+    color: alpha(@window_fg_color, 0.6);
+}
+
+.amz-status.busy {
+    color: @warning_color;
+}
+
+.amz-uptime {
+    font-size: 0.82em;
+    opacity: 0.72;
+}
+
+/* Compact interactive status chips inside Hero (Protocol, Routing, Kill Switch) */
+.amz-chip {
+    padding: 3px 10px;
+    min-height: 24px;
+    border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.07);
+    font-size: 0.8em;
+    font-weight: 500;
+    transition: background-color 140ms ease;
+}
+
+button.amz-chip:hover {
+    background-color: alpha(@window_fg_color, 0.13);
+}
+
+.amz-chip.active {
+    background-color: alpha(@success_color, 0.16);
+    color: @success_color;
+}
+
+button.amz-chip.active:hover {
+    background-color: alpha(@success_color, 0.24);
+}
+
+/* Metric tiles (2x2 homogeneous grid) */
+.amz-tile {
+    padding: 14px 16px;
+}
+
+.amz-tile-icon {
+    opacity: 0.55;
+}
+
+.amz-tile-label {
+    font-size: 0.82em;
+    opacity: 0.68;
+}
+
+.amz-tile-value {
+    font-size: 1.25em;
+    font-weight: 700;
+    font-family: monospace;
+}
+
+.amz-tile-unit {
+    font-size: 0.82em;
+    opacity: 0.62;
+    margin-bottom: 1px;
+}
+
+/* Traffic chart card */
+.amz-chart-card {
+    padding: 14px 16px 10px 16px;
+}
+
+.amz-chart-title {
+    font-size: 0.85em;
+    font-weight: 600;
+    opacity: 0.78;
+}
+
+.amz-rate-rx {
+    font-size: 0.82em;
+    font-weight: 600;
+    font-family: monospace;
+    color: @accent_color;
+}
+
+.amz-rate-tx {
+    font-size: 0.82em;
+    font-weight: 600;
+    font-family: monospace;
+    color: @success_color;
+}
+
+.amz-chart-peak {
+    font-size: 0.78em;
+    font-family: monospace;
+    opacity: 0.55;
+}
+
+.amz-spark {
+    min-height: 108px;
+}
+
+/* Monospace values on Details page (libadwaita .property rows use .subtitle) */
+row.amz-mono-row .subtitle {
+    font-family: monospace;
+    font-size: 0.9em;
+}
+
+/* Compact DNS preset chips on Routing page */
+.amz-preset-bar {
+    padding: 8px 12px 10px 12px;
+}
+
+button.amz-preset-chip {
+    padding: 4px 12px;
+    min-height: 28px;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: 500;
+}
+
+/* Logs view */
+.amz-log-view {
+    font-size: 0.88em;
+}
+
+/* Action controls focus indicators for keyboard navigation */
+button:focus-visible,
+row:focus-visible,
+entry:focus-visible {
+    outline: 2px solid @accent_color;
+    outline-offset: 2px;
+}
