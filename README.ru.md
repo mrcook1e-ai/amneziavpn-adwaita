@@ -23,7 +23,7 @@
 
 ---
 
-**Amnezia VPN** (`amneziavpn-adwaita`) — быстрый нативный клиент **AmneziaWG** для Linux на **Rust + GTK4 / libadwaita**. Лёгкая замена тяжёлым Qt/Electron-клиентам: нативный интерфейс GNOME, чтение статистики напрямую из `sysfs`, раздельное туннелирование, Kill Switch и нативный трей через D-Bus.
+**Amnezia VPN** (`amneziavpn-adwaita`) — быстрый и лёгкий нативный клиент **AmneziaWG (AWG 1.0–3.1)** и **WireGuard** для Linux (Wayland и X11) на **Rust + GTK4 / libadwaita**. Нативная альтернатива тяжёлым Qt/Electron VPN-клиентам для GNOME, KDE и тайлинговых WM: импорт ссылок `vpn://` и `.conf`, раздельное туннелирование `O(1)`, Kill Switch (IPv4/IPv6), телеметрия из `sysfs`, нативный D-Bus трей и готовые пакеты для **Fedora (RPM)**, **Ubuntu и Debian (DEB)** и **Arch Linux**.
 
 <p align="center">
   <picture>
@@ -158,6 +158,17 @@ sudo ./install-system.sh
 | [DESIGN.md](DESIGN.md) | Дизайн-контракт GTK4 / libadwaita, семантические токены, правила filled-outline иконок |
 | [docs/PACKAGING.md](docs/PACKAGING.md) | Сборка RPM, DEB и Arch-пакетов и публикация релизов |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Настройка окружения, тесты и снятие скриншотов через `gtk4-broadwayd` |
+
+---
+
+## Частые вопросы (FAQ)
+
+- **Совместим ли клиент с ключами из официального AmneziaVPN?**
+  Да. Поддерживаются стандартные ссылки `vpn://` из официального клиента AmneziaVPN и обычные `.conf`-файлы для всех версий протокола — **AWG 1.0, 1.5, 2.0 и 3.1**.
+- **Работает ли на Wayland, GNOME, KDE Plasma, Hyprland и Sway?**
+  Да. Интерфейс написан на нативном GTK4 / libadwaita (Wayland и X11), а системный трей использует современный протокол D-Bus `StatusNotifierItem` (`ksni`) без GTK3 и X11-костылей.
+- **Как работает раздельное туннелирование на больших списках подсетей (10 000+ CIDR)?**
+  Режим Blacklist загружает подсети в выделенную таблицу маршрутизации ядра (`table 51821`, LC-trie) с одним `ip rule`, а Whitelist использует пакетный `ip -batch` `route replace`. Отключение в обоих режимах выполняется за **O(1)** (< 5 мс) без зависаний и «мёртвых» интерфейсов `awg*`.
 
 ---
 

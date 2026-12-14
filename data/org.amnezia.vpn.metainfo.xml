@@ -15,6 +15,34 @@
   </description>
   <launchable type="desktop-id">org.amnezia.vpn.desktop</launchable>
   <url type="homepage">https://github.com/mrcook1e-ai/amneziavpn-adwaita</url>
+  <url type="bugtracker">https://github.com/mrcook1e-ai/amneziavpn-adwaita/issues</url>
+  <url type="vcs-browser">https://github.com/mrcook1e-ai/amneziavpn-adwaita</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Amnezia VPN main dashboard (dark theme)</caption>
+      <image>https://raw.githubusercontent.com/mrcook1e-ai/amneziavpn-adwaita/master/assets/screenshots/main-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Adaptive light theme</caption>
+      <image>https://raw.githubusercontent.com/mrcook1e-ai/amneziavpn-adwaita/master/assets/screenshots/main-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Split tunneling, DNS presets, and Kill Switch</caption>
+      <image>https://raw.githubusercontent.com/mrcook1e-ai/amneziavpn-adwaita/master/assets/screenshots/routing-dark.png</image>
+    </screenshot>
+  </screenshots>
+  <keywords>
+    <keyword>vpn</keyword>
+    <keyword>amnezia</keyword>
+    <keyword>amneziawg</keyword>
+    <keyword>wireguard</keyword>
+    <keyword>awg</keyword>
+    <keyword>split-tunneling</keyword>
+    <keyword>kill-switch</keyword>
+    <keyword>privacy</keyword>
+    <keyword>gtk4</keyword>
+    <keyword>libadwaita</keyword>
+  </keywords>
   <developer id="org.amnezia">
     <name>mrcook1e</name>
   </developer>

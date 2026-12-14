@@ -9,6 +9,6 @@ Exec=amnezia-vpn
 TryExec=amnezia-vpn
 Terminal=false
 Categories=Network;Security;
-Keywords=VPN;WireGuard;AmneziaWG;Tunnel;Privacy;Amnezia VPN;
+Keywords=VPN;WireGuard;AmneziaWG;AWG;Tunnel;Split Tunnel;Kill Switch;Privacy;Amnezia VPN;
 StartupWMClass=amnezia-vpn
 StartupNotify=true
