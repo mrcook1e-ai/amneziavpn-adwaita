@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      # Dependencies come first: actions/checkout uses git when it is present.
+      # rpm-build supplies rpmspec, if needed for packaging checks.
+      - name: Install dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False \
+            git tar rpm-build \
+            rust cargo clippy \
+            gtk4-devel libadwaita-devel pkgconf-pkg-config \
+            xorg-x11-server-Xvfb
+
+      - uses: actions/checkout@v4
+
+      - name: Run tests
+        run: xvfb-run -a cargo test --workspace
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rpm:
+    name: RPM
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False \
+            git tar rpm-build \
+            rust cargo \
+            gtk4-devel libadwaita-devel pkgconf-pkg-config
+
+      - uses: actions/checkout@v4
+
+      - name: Build RPM
+        run: packaging/build-rpm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: dist/rpm/**/*.rpm
+          if-no-files-found: error

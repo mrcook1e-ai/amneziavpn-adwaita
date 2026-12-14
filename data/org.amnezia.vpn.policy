@@ -3,10 +3,10 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>amneziette</vendor>
-  <icon_name>network-vpn-symbolic</icon_name>
+  <vendor>AmneziaVPN</vendor>
+  <icon_name>org.amnezia.vpn</icon_name>
 
-  <action id="org.mrcook1e.amneziette.manage">
+  <action id="org.amnezia.vpn.manage">
     <description>Manage AmneziaWG tunnel</description>
     <message>Authentication is required to manage an AmneziaWG tunnel</message>
     <defaults>
@@ -14,7 +14,7 @@
       <allow_inactive>yes</allow_inactive>
       <allow_active>yes</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/amneziette-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amnezia-vpn-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
 </policyconfig>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.amnezia.vpn</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>AmneziaVPN</name>
+  <summary>GTK4 / libadwaita client for AmneziaWG VPN</summary>
+  <description>
+    <p>
+      AmneziaVPN is a fast, lightweight GTK4 and libadwaita desktop client for AmneziaWG (Amnezia WireGuard) VPN profiles on Linux.
+    </p>
+    <p>
+      Features include split tunneling, custom DNS configuration, Kill Switch, AWG 3.1 support, and native StatusNotifierItem system tray integration.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.amnezia.vpn.desktop</launchable>
+  <url type="homepage">https://github.com/mrcook1e-ai/amnezia-adwaita</url>
+  <developer id="org.amnezia">
+    <name>mrcook1e</name>
+  </developer>
+  <releases>
+    <release version="0.4.0" date="2026-12-14">
+      <description>
+        <p>Rewrote the client in Rust (amnezia-adwaita) on top of GTK4 and libadwaita, replacing the Python implementation.</p>
+        <p>Switched system tray integration to native D-Bus StatusNotifierItem (ksni), dropping GTK3 and libayatana-appindicator-gtk3 dependencies.</p>
+        <p>Added direct sysfs polling for tunnel status and traffic counters, with automatic fallback from legacy ~/.config/amneziette/profiles.json.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-08-29">
+      <description>
+        <p>Reworked navigation: the window now shows only the connection, server settings moved into a dialog behind the gear button, and logs, maintenance and About into the main menu.</p>
+        <p>Added an About dialog reporting the application version and the installed AmneziaWG stack.</p>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-08-28">
+      <description>
+        <p>Support for AmneziaWG 3.0 profiles and improved AppStream metadata.</p>
+      </description>
+    </release>
+  </releases>
+  <categories>
+    <category>Network</category>
+    <category>Security</category>
+  </categories>
+  <icon type="stock">org.amnezia.vpn</icon>
+  <content_rating type="oars-1.1" />
+</component>

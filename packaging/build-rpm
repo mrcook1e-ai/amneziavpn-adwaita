@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+name=amnezia-vpn
+version=$(awk '
+    /^\[workspace\.package\]/ { in_ws = 1; next }
+    /^\[/ { in_ws = 0 }
+    in_ws && /^version[[:space:]]*=/ {
+        gsub(/.*=[[:space:]]*"/, ""); gsub(/".*/, ""); print; exit
+    }
+' "$repo_root/Cargo.toml")
+
+if [ -z "$version" ]; then
+    echo "failed to read [workspace.package] version from $repo_root/Cargo.toml" >&2
+    exit 1
+fi
+
+build_root=$(mktemp -d "${TMPDIR:-/tmp}/${name}-rpmbuild.XXXXXX")
+source_dir="$build_root/SOURCES"
+staging_dir="$build_root/staging/$name-$version"
+output_dir="$repo_root/dist/rpm"
+
+cleanup() {
+    rm -rf "$build_root"
+}
+trap cleanup EXIT
+
+mkdir -p "$source_dir" "$staging_dir" "$output_dir" "$build_root/tmp" "$build_root/BUILD"
+
+tar --create \
+    --directory="$repo_root" \
+    --exclude-vcs \
+    --exclude='./.omo' \
+    --exclude='./dist' \
+    --exclude='./target' \
+    --exclude='./vendor' \
+    . | tar --extract --directory="$staging_dir"
+
+(
+    cd "$staging_dir"
+    mkdir -p .cargo
+    cargo vendor --locked vendor > .cargo/config.toml
+)
+
+tar --create --gzip --file="$source_dir/$name-$version.tar.gz" \
+    --directory="$build_root/staging" \
+    "$name-$version"
+
+rpmbuild_flags=()
+if ! rpm -q rust cargo >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1; then
+    # Local rustup toolchain: verify C build headers via pkg-config, then allow
+    # rpmbuild to proceed without Fedora's rust/cargo RPMs installed.
+    pkg-config --exists gtk4 libadwaita-1
+    rpmbuild_flags+=(--nodeps)
+fi
+
+rpmbuild -ba \
+    "${rpmbuild_flags[@]}" \
+    --define "_topdir $build_root" \
+    --define "_tmppath $build_root/tmp" \
+    --define "appver $version" \
+    "$repo_root/packaging/$name.spec"
+
+cp -a "$build_root/RPMS/." "$output_dir/"
+cp -a "$build_root/SRPMS/." "$output_dir/"

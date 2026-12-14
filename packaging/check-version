@@ -1,0 +1,44 @@
+#!/bin/bash
+# Verify that a release version is consistent across the repository.
+#
+# The version literal lives in Cargo.toml ([workspace.package]); the AppStream
+# metainfo must carry a matching <release> entry so GNOME Software and the
+# release notes describe the build that is actually going out.
+#
+# Usage: packaging/check-version <expected-version>
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+    echo "usage: ${0##*/} <expected-version>" >&2
+    exit 2
+fi
+
+expected=$1
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cargo_toml="$repo_root/Cargo.toml"
+metainfo="$repo_root/data/org.amnezia.vpn.metainfo.xml"
+
+status=0
+
+project_version=$(awk '
+    /^\[workspace\.package\]/ { in_ws = 1; next }
+    /^\[/ { in_ws = 0 }
+    in_ws && /^version[[:space:]]*=/ {
+        gsub(/.*=[[:space:]]*"/, ""); gsub(/".*/, ""); print; exit
+    }
+' "$cargo_toml")
+
+if [ "$project_version" != "$expected" ]; then
+    echo "Cargo.toml declares version '$project_version', expected '$expected'" >&2
+    status=1
+fi
+
+if ! grep -q "<release version=\"$expected\"" "$metainfo"; then
+    echo "$metainfo has no <release version=\"$expected\"> entry" >&2
+    status=1
+fi
+
+if [ $status -eq 0 ]; then
+    echo "version $expected is consistent across Cargo.toml and metainfo.xml"
+fi
+exit $status

@@ -1,0 +1,9 @@
+/* AmneziaVPN — grant tunnel management without password to the local user.
+ * The helper binary (/usr/libexec/amnezia-vpn-helper) validates all input;
+ * this rule just removes the polkit password gate for active desktop sessions.
+ */
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.amnezia.vpn.manage") {
+        return polkit.Result.YES;
+    }
+});

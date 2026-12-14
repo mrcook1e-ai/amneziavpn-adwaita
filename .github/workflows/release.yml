@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Install dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False \
+            git tar rpm-build \
+            rust cargo clippy \
+            gtk4-devel libadwaita-devel pkgconf-pkg-config \
+            xorg-x11-server-Xvfb gh
+
+      - uses: actions/checkout@v4
+
+      # The tag, Cargo.toml and the AppStream metainfo must agree before
+      # anything is built — a mismatch here is cheaper than a wrong release.
+      - name: Check version consistency
+        run: packaging/check-version "${GITHUB_REF_NAME#v}"
+
+      - name: Run tests
+        run: xvfb-run -a cargo test --workspace
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build RPM
+        run: packaging/build-rpm
+
+      - name: Collect release notes
+        run: |
+          packaging/release-notes "${GITHUB_REF_NAME#v}" > release-notes.md
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "AmneziaVPN ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md \
+            $(find dist/rpm -name '*.rpm' -print)

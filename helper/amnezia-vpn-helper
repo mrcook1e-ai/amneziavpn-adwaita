@@ -1,16 +1,19 @@
 #!/bin/bash
-# Privileged helper for amneziette. Invoked via sudo -n — runs as root.
+# Privileged helper for AmneziaVPN. Invoked via sudo -n — runs as root.
 # Validates input and proxies to awg-quick / writes .conf + optional scripts.
 set -euo pipefail
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
-# Load AmneziaWG kernel module if not already loaded.
-modprobe amneziawg 2>/dev/null || true
+# Pin the data plane to userspace amneziawg-go. We deliberately do NOT modprobe
+# the amneziawg kernel module: the Fedora amneziawg-dkms package is 1.0-era and,
+# if it ever built for the running kernel, awg-quick would prefer it and silently
+# drop AWG 2.0/3.x parameters. amneziawg-go v3.1 speaks every generation.
+export WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
 
 CONF_DIR=/etc/amnezia/amneziawg
 
-die() { echo "amneziette-helper: $*" >&2; exit 2; }
+die() { echo "amnezia-vpn-helper: $*" >&2; exit 2; }
 validate_iface() {
     [[ "$1" =~ ^[a-zA-Z0-9_-]{1,15}$ ]] || die "invalid interface name: $1"
 }
@@ -18,7 +21,17 @@ validate_iface() {
 cmd="${1:-}"
 iface="${2:-}"
 
-[[ -n "$cmd" && -n "$iface" ]] || die "usage: $0 {install|up|down|status} <iface>"
+if [[ "$cmd" == "clean-stale" ]]; then
+    # Stop and remove all awg* interfaces and configs that are managed or leftover
+    for link in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^awg[0-9]+$' || true); do
+        awg-quick down "$link" 2>/dev/null || ip link delete "$link" 2>/dev/null || true
+    done
+    rm -rf "$CONF_DIR"/* "$CONF_DIR"/.* 2>/dev/null || true
+    echo "cleaned"
+    exit 0
+fi
+
+[[ -n "$cmd" && -n "$iface" ]] || die "usage: $0 {install|up|down|status|clean-stale} <iface>"
 validate_iface "$iface"
 
 case "$cmd" in

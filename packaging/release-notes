@@ -1,0 +1,66 @@
+#!/bin/bash
+# Print the AppStream release notes for one version, as plain text.
+#
+# The <release> entries in data/org.amnezia.vpn.metainfo.xml are the changelog
+# GNOME Software shows. Reusing them as the GitHub release body keeps one
+# description per version instead of two that drift apart.
+#
+# Usage: packaging/release-notes <version>
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+    echo "usage: ${0##*/} <version>" >&2
+    exit 2
+fi
+
+version=$1
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+metainfo="$repo_root/data/org.amnezia.vpn.metainfo.xml"
+
+notes=$(awk -v ver="$version" '
+    $0 ~ "<release version=\"" ver "\"" { in_rel = 1; next }
+    in_rel && /<\/release>/ { in_rel = 0; exit }
+    in_rel && /<p>/ {
+        line = $0
+        sub(/.*<p>/, "", line)
+        if (line ~ /<\/p>/) {
+            sub(/<\/p>.*/, "", line)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+            if (length(line) > 0) {
+                if (count > 0) printf "\n\n"
+                printf "%s", line
+                count++
+            }
+        } else {
+            in_p = 1
+            buf = line
+        }
+        next
+    }
+    in_p {
+        line = $0
+        if (line ~ /<\/p>/) {
+            sub(/<\/p>.*/, "", line)
+            buf = buf " " line
+            gsub(/[[:space:]]+/, " ", buf)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", buf)
+            if (length(buf) > 0) {
+                if (count > 0) printf "\n\n"
+                printf "%s", buf
+                count++
+            }
+            in_p = 0
+            buf = ""
+        } else {
+            buf = buf " " line
+        }
+    }
+    END { if (count > 0) printf "\n" }
+' "$metainfo")
+
+if [ -z "$notes" ]; then
+    echo "org.amnezia.vpn.metainfo.xml has no release notes for version $version" >&2
+    exit 1
+fi
+
+printf '%s\n' "$notes"
