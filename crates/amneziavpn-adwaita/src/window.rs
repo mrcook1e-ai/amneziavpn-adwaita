@@ -252,7 +252,8 @@ impl MainWindow {
             toasts_for_details.add_toast(adw::Toast::builder().title(&msg).timeout(2).build());
         });
 
-        let routing_handler: Rc<RefCell<Option<Box<dyn Fn(Profile)>>>> =
+        type RoutingCallback = Box<dyn Fn(Profile)>;
+        let routing_handler: Rc<RefCell<Option<RoutingCallback>>> =
             Rc::new(RefCell::new(None));
         let routing_handler_cb = routing_handler.clone();
         let routing = RoutingPage::new(move |p| {

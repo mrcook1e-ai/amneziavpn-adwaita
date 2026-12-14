@@ -480,10 +480,10 @@ mod tests {
         );
 
         // Trigger switch on the second server and toggle
-        if let Some(MenuItem::SubMenu(sub)) = items.iter().find(|i| matches!(i, MenuItem::SubMenu(_))) {
-            if let MenuItem::Standard(item) = &sub.submenu[1] {
-                (item.activate)(&mut tray);
-            }
+        if let Some(MenuItem::SubMenu(sub)) = items.iter().find(|i| matches!(i, MenuItem::SubMenu(_)))
+            && let MenuItem::Standard(item) = &sub.submenu[1]
+        {
+            (item.activate)(&mut tray);
         }
         assert!(matches!(rx.try_recv(), Ok(TrayAction::Switch(1))));
     }

@@ -251,8 +251,10 @@ pub(crate) fn run_with_timeout(
 
 // ===== stack preflight =====
 
-fn probe_cache() -> &'static Mutex<HashMap<String, Option<(u32, u32)>>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Option<(u32, u32)>>>> = OnceLock::new();
+type ProbeCacheMap = HashMap<String, Option<(u32, u32)>>;
+
+fn probe_cache() -> &'static Mutex<ProbeCacheMap> {
+    static CACHE: OnceLock<Mutex<ProbeCacheMap>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
