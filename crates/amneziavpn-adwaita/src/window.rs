@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use amnezia_adwaita_core::{
+use amneziavpn_adwaita_core::{
     Profile, TunnelError, TunnelStatus, TunnelStatusCache, awg_version_label, build_conf, decode,
     log, store, tunnel,
 };
@@ -92,7 +92,7 @@ impl MainWindow {
 
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .title("AmneziaVPN")
+            .title("Amnezia VPN")
             .default_width(960)
             .default_height(680)
             .build();
@@ -111,7 +111,7 @@ impl MainWindow {
         let sidebar_toolbar = adw::ToolbarView::new();
         let sidebar_header = adw::HeaderBar::new();
         let sidebar_title = gtk::Label::builder()
-            .label("AmneziaVPN")
+            .label("Amnezia VPN")
             .css_classes(["title-4"])
             .build();
         sidebar_header.set_title_widget(Some(&sidebar_title));
@@ -208,7 +208,7 @@ impl MainWindow {
         // ── Content widgets ───────────────────────────────────────────
         let content_toolbar = adw::ToolbarView::new();
         let content_header = adw::HeaderBar::new();
-        let window_title = adw::WindowTitle::new("AmneziaVPN", "");
+        let window_title = adw::WindowTitle::new("Amnezia VPN", "");
         content_header.set_title_widget(Some(&window_title));
 
         let main_menu = build_main_menu();
@@ -837,7 +837,7 @@ impl MainWindow {
                 self.inner.server_settings_action.set_enabled(true);
             }
             None => {
-                self.inner.window_title.set_title("AmneziaVPN");
+                self.inner.window_title.set_title("Amnezia VPN");
                 self.inner.window_title.set_subtitle("");
                 self.inner.server_settings_action.set_enabled(false);
             }
@@ -1325,7 +1325,7 @@ fn build_main_menu() -> gio::Menu {
     menu.append_section(None, &tools);
 
     let app = gio::Menu::new();
-    app.append(Some("About AmneziaVPN"), Some("win.about"));
+    app.append(Some("About Amnezia VPN"), Some("win.about"));
     app.append(Some("Quit"), Some("win.quit"));
     menu.append_section(None, &app);
 

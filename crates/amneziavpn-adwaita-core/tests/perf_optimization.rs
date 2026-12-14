@@ -2,11 +2,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use amnezia_adwaita_core::log::tail_from;
-use amnezia_adwaita_core::profile::{AwgVersion, HeaderVal, Profile, SplitMode};
-use amnezia_adwaita_core::store::{load_from_base, save_to_base};
-use amnezia_adwaita_core::tunnel::{is_up_in, stats_in};
-use amnezia_adwaita_core::vpn_url::{build_conf, decode, detect_awg_version, encode};
+use amneziavpn_adwaita_core::log::tail_from;
+use amneziavpn_adwaita_core::profile::{AwgVersion, HeaderVal, Profile, SplitMode};
+use amneziavpn_adwaita_core::store::{load_from_base, save_to_base};
+use amneziavpn_adwaita_core::tunnel::{is_up_in, stats_in};
+use amneziavpn_adwaita_core::vpn_url::{build_conf, decode, detect_awg_version, encode};
 use serde_json::json;
 use tempfile::tempdir;
 

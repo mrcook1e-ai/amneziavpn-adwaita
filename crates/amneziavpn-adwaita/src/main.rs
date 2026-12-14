@@ -150,7 +150,7 @@ fn start_tray(
             w.set_visible(false);
             let win_toast = win_close.clone();
             glib::idle_add_local_once(move || {
-                win_toast.toast("AmneziaVPN is running in the background");
+                win_toast.toast("Amnezia VPN is running in the background");
             });
             return glib::Propagation::Stop;
         }

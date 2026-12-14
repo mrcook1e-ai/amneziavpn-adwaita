@@ -55,5 +55,5 @@ echo "  /usr/share/icons/hicolor/scalable/apps/org.amnezia.vpn-tray-dark.svg"
 echo "  /usr/share/applications/org.amnezia.vpn.desktop"
 echo
 systemctl restart polkit
-echo "Done. AmneziaVPN will appear in GNOME launcher after the next login or"
+echo "Done. Amnezia VPN will appear in GNOME launcher after the next login or"
 echo "immediately if you run:  killall -SIGUSR2 gnome-shell"

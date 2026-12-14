@@ -34,7 +34,7 @@ Requires:       sudo
 Source0:        %{name}-%{version}.tar.gz
 
 %description
-AmneziaVPN is a GTK4 and libadwaita desktop client for AmneziaWG VPN profiles.
+Amnezia VPN is a GTK4 and libadwaita desktop client for AmneziaWG VPN profiles.
 It installs a privileged helper, Polkit metadata, and a sudoers rule to manage
 the local AmneziaWG tunnel.
 
@@ -95,7 +95,8 @@ fi
 
 %changelog
 * Mon Dec 14 2026 mrcook1e - 0.4.0-1
-- Rewrite client in Rust (amnezia-adwaita) using gtk4-rs and libadwaita
+- Rewrite client in Rust (amneziavpn-adwaita) using gtk4-rs and libadwaita
+- Redesign dashboard, routing, details, and logs UI with Tabler symbolic icons
 - Replace GTK3 AppIndicator tray with native D-Bus StatusNotifierItem (ksni)
 - Read tunnel status and traffic counters directly from sysfs
 - Take package version from Cargo.toml via the appver macro

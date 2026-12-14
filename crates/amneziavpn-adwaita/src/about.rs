@@ -1,13 +1,13 @@
-use amnezia_adwaita_core::probe;
-use amnezia_adwaita_core::tunnel::{GO_BINARY, TOOLS_BINARY};
+use amneziavpn_adwaita_core::probe;
+use amneziavpn_adwaita_core::tunnel::{GO_BINARY, TOOLS_BINARY};
 use gtk4 as gtk;
 use gtk4::glib::object::IsA;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
 pub const APP_ID: &str = "org.amnezia.vpn";
-pub const WEBSITE: &str = "https://github.com/mrcook1e-ai/amnezia-adwaita";
-pub const ISSUE_URL: &str = "https://github.com/mrcook1e-ai/amnezia-adwaita/issues";
+pub const WEBSITE: &str = "https://github.com/mrcook1e-ai/amneziavpn-adwaita";
+pub const ISSUE_URL: &str = "https://github.com/mrcook1e-ai/amneziavpn-adwaita/issues";
 
 /// Summarize the runtime, toolkit versions, and AmneziaWG stack for bug reports.
 pub fn collect_debug_info() -> String {
@@ -38,7 +38,7 @@ pub fn collect_debug_info() -> String {
     };
 
     [
-        format!("AmneziaVPN {version} (amnezia-adwaita)"),
+        format!("Amnezia VPN {version} (amneziavpn-adwaita)"),
         format!("GTK {gtk_ver} / libadwaita {adw_ver}"),
         format!("amneziawg-tools: {tools}"),
         format!("amneziawg-go: {go}"),
@@ -51,7 +51,7 @@ pub fn collect_debug_info() -> String {
 /// Present the About dialog attached to `parent`.
 pub fn present_about(parent: &impl IsA<gtk::Widget>) {
     let dialog = adw::AboutDialog::builder()
-        .application_name("AmneziaVPN")
+        .application_name("Amnezia VPN")
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
         .developer_name("mrcook1e")
@@ -60,7 +60,7 @@ pub fn present_about(parent: &impl IsA<gtk::Widget>) {
         .issue_url(ISSUE_URL)
         .comments("GTK4 / libadwaita client for AmneziaWG on Linux.")
         .debug_info(collect_debug_info())
-        .debug_info_filename("amnezia-adwaita-debug.txt")
+        .debug_info_filename("amneziavpn-adwaita-debug.txt")
         .build();
 
     dialog.present(Some(parent));
@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn debug_info_reports_version_and_stack() {
         let info = collect_debug_info();
-        assert!(info.contains(&format!("AmneziaVPN {} (amnezia-adwaita)", env!("CARGO_PKG_VERSION"))));
+        assert!(info.contains(&format!("Amnezia VPN {} (amneziavpn-adwaita)", env!("CARGO_PKG_VERSION"))));
         assert!(info.contains("GTK "));
         assert!(info.contains("libadwaita "));
         assert!(info.contains("amneziawg-tools:"));

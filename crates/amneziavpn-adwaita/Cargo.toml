@@ -1,5 +1,5 @@
 [package]
-name = "amnezia-adwaita"
+name = "amneziavpn-adwaita"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ name = "amnezia-vpn"
 path = "src/main.rs"
 
 [dependencies]
-amnezia-adwaita-core = { path = "../amnezia-adwaita-core" }
+amneziavpn-adwaita-core = { path = "../amneziavpn-adwaita-core" }
 async-channel.workspace = true
 gtk4.workspace = true
 ksni.workspace = true

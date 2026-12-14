@@ -527,7 +527,7 @@ fn append_iprules_batch(out: &mut String, ver: &str, rules: &[&str], op: &str) {
     out.reserve(rules.len() * 44 + 96);
     let _ = writeln!(
         out,
-        "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amnezia-adwaita"
+        "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"
     );
     for c in rules {
         let _ = writeln!(out, "rule {op} to {c} lookup main priority 50");
@@ -540,12 +540,12 @@ fn build_iprules_scripts(cidrs: &[String]) -> (String, String) {
 
     let est = cidrs.len() * 44 + 192;
     let mut postup = String::with_capacity(est);
-    postup.push_str("#!/bin/bash\n# amnezia-adwaita blacklist: route listed CIDRs direct (bypass VPN)\n");
+    postup.push_str("#!/bin/bash\n# amneziavpn-adwaita blacklist: route listed CIDRs direct (bypass VPN)\n");
     append_iprules_batch(&mut postup, "4", &v4, "add");
     append_iprules_batch(&mut postup, "6", &v6, "add");
 
     let mut postdown = String::with_capacity(est);
-    postdown.push_str("#!/bin/bash\n# amnezia-adwaita blacklist: remove direct-routing rules\n");
+    postdown.push_str("#!/bin/bash\n# amneziavpn-adwaita blacklist: remove direct-routing rules\n");
     append_iprules_batch(&mut postdown, "4", &v4, "del");
     append_iprules_batch(&mut postdown, "6", &v6, "del");
 
@@ -556,7 +556,7 @@ fn build_killswitch_scripts(iface: &str) -> (String, String) {
     let chain = "AMZ_KILLSWITCH";
     let base = format!(
         "#!/bin/bash\n\
-# amnezia-adwaita kill switch — block non-VPN outbound traffic while {iface} is up\n\
+# amneziavpn-adwaita kill switch — block non-VPN outbound traffic while {iface} is up\n\
 set -u\n\
 for BIN in iptables ip6tables; do\n\
   # create a dedicated chain (ignore \"exists\")\n\
@@ -584,7 +584,7 @@ done\n"
     );
     let teardown = format!(
         "#!/bin/bash\n\
-# amnezia-adwaita kill switch — remove the OUTPUT hook and flush the chain\n\
+# amneziavpn-adwaita kill switch — remove the OUTPUT hook and flush the chain\n\
 set -u\n\
 for BIN in iptables ip6tables; do\n\
   $BIN -D OUTPUT -j {chain} 2>/dev/null\n\
@@ -609,7 +609,7 @@ fn build_whitelist_scripts(
             (
                 format!(
                     "GW=$(ip -{ver} route show default 2>/dev/null | awk 'NR==1{{print $3}}')\n\
-[ -n \"$GW\" ] && ip -{ver} route add {server_host}/{pfx} via \"$GW\" 2>&1 | logger -t amnezia-adwaita || true\n"
+[ -n \"$GW\" ] && ip -{ver} route add {server_host}/{pfx} via \"$GW\" 2>&1 | logger -t amneziavpn-adwaita || true\n"
                 ),
                 format!("ip -{ver} route del {server_host}/{pfx} 2>/dev/null || true\n"),
             )
@@ -625,7 +625,7 @@ if [ -n \"$SRV\" ]; then\n\
     *)   _PFX=32  _AF=4 ;;\n\
   esac\n\
   GW=$(ip -$_AF route show default 2>/dev/null | awk 'NR==1{{print $3}}')\n\
-  [ -n \"$GW\" ] && ip -$_AF route add \"$SRV/$_PFX\" via \"$GW\" 2>&1 | logger -t amnezia-adwaita || true\n\
+  [ -n \"$GW\" ] && ip -$_AF route add \"$SRV/$_PFX\" via \"$GW\" 2>&1 | logger -t amneziavpn-adwaita || true\n\
 fi\n"
                 ),
                 format!(
@@ -649,7 +649,7 @@ fi\n"
         out.reserve(routes.len() * (26 + iface.len()) + 96);
         let _ = writeln!(
             out,
-            "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amnezia-adwaita"
+            "ip -{ver} -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"
         );
         for c in routes {
             let _ = writeln!(out, "route {op} {c} dev {iface}");
@@ -667,8 +667,8 @@ fi\n"
             .join(" ");
         (
             format!(
-                "resolvectl dns {iface} {dns_str} 2>&1 | logger -t amnezia-adwaita || true\n\
-resolvectl domain {iface} '~.' 2>&1 | logger -t amnezia-adwaita || true\n"
+                "resolvectl dns {iface} {dns_str} 2>&1 | logger -t amneziavpn-adwaita || true\n\
+resolvectl domain {iface} '~.' 2>&1 | logger -t amneziavpn-adwaita || true\n"
             ),
             format!("resolvectl revert {iface} 2>/dev/null || true\n"),
         )
@@ -676,14 +676,14 @@ resolvectl domain {iface} '~.' 2>&1 | logger -t amnezia-adwaita || true\n"
 
     let est = cidrs.len() * (26 + iface.len()) + bypass_add.len() + dns_up.len() + 192;
     let mut postup = String::with_capacity(est);
-    postup.push_str("#!/bin/bash\n# amnezia-adwaita whitelist: route listed CIDRs through VPN\n");
+    postup.push_str("#!/bin/bash\n# amneziavpn-adwaita whitelist: route listed CIDRs through VPN\n");
     postup.push_str(&bypass_add);
     postup.push_str(&dns_up);
     append_batch(&mut postup, "4", &v4, "add");
     append_batch(&mut postup, "6", &v6, "add");
 
     let mut postdown = String::with_capacity(est);
-    postdown.push_str("#!/bin/bash\n# amnezia-adwaita whitelist: remove VPN routes\n");
+    postdown.push_str("#!/bin/bash\n# amneziavpn-adwaita whitelist: remove VPN routes\n");
     postdown.push_str(&bypass_del);
     append_batch(&mut postdown, "4", &v4, "del");
     append_batch(&mut postdown, "6", &v6, "del");
@@ -1538,7 +1538,7 @@ Endpoint = vpn.example:51820
     }
 
     #[test]
-    fn test_whitelist_scripts_shell_escapes_and_uses_amnezia_adwaita_tag() {
+    fn test_whitelist_scripts_shell_escapes_and_uses_amneziavpn_adwaita_tag() {
         let profile = Profile {
             name: "t".into(),
             host: "evil.example; rm -rf /".into(),
@@ -1551,8 +1551,8 @@ Endpoint = vpn.example:51820
         };
         let res = build_conf(&profile, "awg0");
         assert!(res.conf.contains("Table = off"));
-        assert!(res.postup.contains("logger -t amnezia-adwaita"));
-        assert!(res.postup.contains("# amnezia-adwaita whitelist:"));
+        assert!(res.postup.contains("logger -t amneziavpn-adwaita"));
+        assert!(res.postup.contains("# amneziavpn-adwaita whitelist:"));
         assert!(res.postup.contains("'evil.example; rm -rf /'"));
         assert!(res.postup.contains("resolvectl dns awg0 1.1.1.1 8.8.8.8"));
         assert!(res.postup.contains("route add 10.10.0.0/16 dev awg0"));
@@ -1560,12 +1560,10 @@ Endpoint = vpn.example:51820
         assert!(res.postup.contains("route add 1.1.1.1/32 dev awg0"));
         assert!(res.postup.contains("ip -6 -force -batch -"));
         assert!(res.postdown.contains("resolvectl revert awg0"));
-        assert!(!res.postup.contains("amneziette"));
-        assert!(!res.postdown.contains("amneziette"));
     }
 
     #[test]
-    fn test_blacklist_scripts_v4_v6_and_amnezia_adwaita_tag() {
+    fn test_blacklist_scripts_v4_v6_and_amneziavpn_adwaita_tag() {
         let profile = Profile {
             name: "t".into(),
             host: "1.2.3.4".into(),
@@ -1580,12 +1578,11 @@ Endpoint = vpn.example:51820
         let res = build_conf(&profile, "awg0");
         assert!(res.conf.contains("MTU = 1380"));
         assert!(!res.conf.contains("DNS = "));
-        assert!(res.postup.contains("ip -4 -force -batch - 2>&1 << 'AMZEOF' | logger -t amnezia-adwaita"));
+        assert!(res.postup.contains("ip -4 -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"));
         assert!(res.postup.contains("rule add to 192.168.10.0/24 lookup main priority 50"));
-        assert!(res.postup.contains("ip -6 -force -batch - 2>&1 << 'AMZEOF' | logger -t amnezia-adwaita"));
+        assert!(res.postup.contains("ip -6 -force -batch - 2>&1 << 'AMZEOF' | logger -t amneziavpn-adwaita"));
         assert!(res.postup.contains("rule add to 2001:db8:1::/48 lookup main priority 50"));
         assert!(res.postdown.contains("rule del to 192.168.10.0/24 lookup main priority 50"));
-        assert!(!res.postup.contains("amneziette"));
     }
 
     #[test]

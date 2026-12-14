@@ -3,27 +3,27 @@
   <id>org.amnezia.vpn</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>AmneziaVPN</name>
+  <name>Amnezia VPN</name>
   <summary>GTK4 / libadwaita client for AmneziaWG VPN</summary>
   <description>
     <p>
-      AmneziaVPN is a fast, lightweight GTK4 and libadwaita desktop client for AmneziaWG (Amnezia WireGuard) VPN profiles on Linux.
+      Amnezia VPN is a fast, lightweight GTK4 and libadwaita desktop client for AmneziaWG (Amnezia WireGuard) VPN profiles on Linux.
     </p>
     <p>
       Features include split tunneling, custom DNS configuration, Kill Switch, AWG 3.1 support, and native StatusNotifierItem system tray integration.
     </p>
   </description>
   <launchable type="desktop-id">org.amnezia.vpn.desktop</launchable>
-  <url type="homepage">https://github.com/mrcook1e-ai/amnezia-adwaita</url>
+  <url type="homepage">https://github.com/mrcook1e-ai/amneziavpn-adwaita</url>
   <developer id="org.amnezia">
     <name>mrcook1e</name>
   </developer>
   <releases>
     <release version="0.4.0" date="2026-12-14">
       <description>
-        <p>Rewrote the client in Rust (amnezia-adwaita) on top of GTK4 and libadwaita, replacing the Python implementation.</p>
+        <p>Rewrote the client in Rust (amneziavpn-adwaita) on top of GTK4 and libadwaita with a redesigned GNOME HIG interface and Adwaita-weighted Tabler symbolic icons.</p>
         <p>Switched system tray integration to native D-Bus StatusNotifierItem (ksni), dropping GTK3 and libayatana-appindicator-gtk3 dependencies.</p>
-        <p>Added direct sysfs polling for tunnel status and traffic counters, with automatic fallback from legacy ~/.config/amneziette/profiles.json.</p>
+        <p>Added direct sysfs polling for tunnel status and traffic counters and high-performance split-tunnel script generation.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-08-29">

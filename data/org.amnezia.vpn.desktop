@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=AmneziaVPN
+Name=Amnezia VPN
 GenericName=VPN Client
 Comment=AmneziaWG VPN client for Linux
 Icon=org.amnezia.vpn
@@ -9,6 +9,6 @@ Exec=amnezia-vpn
 TryExec=amnezia-vpn
 Terminal=false
 Categories=Network;Security;
-Keywords=VPN;WireGuard;AmneziaWG;Tunnel;Privacy;AmneziaVPN;
+Keywords=VPN;WireGuard;AmneziaWG;Tunnel;Privacy;Amnezia VPN;
 StartupWMClass=amnezia-vpn
 StartupNotify=true

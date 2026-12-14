@@ -1,11 +1,11 @@
 [package]
-name = "amnezia-adwaita-core"
+name = "amneziavpn-adwaita-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Core AmneziaWG config, profile store, logging, and tunnel management for amnezia-adwaita"
+description = "Core AmneziaWG config, profile store, logging, and tunnel management for Amnezia VPN"
 
 [dependencies]
 base64.workspace = true

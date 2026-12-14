@@ -1,4 +1,4 @@
-# План перехода amneziette на AWG 3.1
+# План перехода Amnezia VPN (`amneziavpn-adwaita`) на AWG 3.1
 
 Дата: 2026-08-29. Справка по протоколу: `~/Projects/amneziawg-panel/docs/AWG3_COMPAT.md`.
 

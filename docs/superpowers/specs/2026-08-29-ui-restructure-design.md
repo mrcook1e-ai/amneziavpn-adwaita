@@ -1,4 +1,4 @@
-# AmneziaVPN — навигация, версионирование, релизный CI
+# Amnezia VPN — навигация, версионирование, релизный CI
 
 Дата: 2026-08-29. Статус: утверждено, готово к планированию.
 
@@ -23,7 +23,7 @@ About → CI.
 
 ```
 ┌──────────────┬──────────────────────────────────────┐
-│ +  AmneziaVPN│  Oleg · Ноутбук              ⚙   ☰   │
+│ +  Amnezia VPN│  Oleg · Ноутбук              ⚙   ☰   │
 ├──────────────┼──────────────────────────────────────┤
 │ ● Финляндия  │  vpn.4ch.me:51824        AWG 2.0     │
 │ ● Oleg·Ноутб.│  Online            [ Disconnect ]    │
@@ -45,7 +45,7 @@ About → CI.
 - Остаётся внешний `Gtk.Stack` с двумя состояниями: `empty` (`Adw.StatusPage`
   «No server selected») и `profile` (`Cockpit` в `Gtk.ScrolledWindow`).
 - Шапка: `Adw.HeaderBar` с `Adw.WindowTitle` (title = имя профиля,
-  subtitle = `host:port`; при отсутствии выбора — «AmneziaVPN» без subtitle).
+  subtitle = `host:port`; при отсутствии выбора — «Amnezia VPN» без subtitle).
 - `pack_end` в порядке: сначала `Gtk.MenuButton` (☰, `open-menu-symbolic`,
   `primary=True`) — он окажется крайним справа по HIG, затем `Gtk.Button`
   (⚙, `emblem-system-symbolic`, tooltip «Server settings»).
@@ -64,7 +64,7 @@ About → CI.
 | `win.quit` | `self.get_application().quit()` |
 
 Меню (`Gio.Menu`) двумя секциями: `Logs` / `Clean stale interfaces` —
-затем `About AmneziaVPN` / `Quit`.
+затем `About Amnezia VPN` / `Quit`.
 
 ### Новый `settings_dialog.py`
 
@@ -209,17 +209,17 @@ def collect_debug_info() -> str
 def present_about(parent: Gtk.Window) -> None
 ```
 
-`Adw.AboutDialog`: `application_name="AmneziaVPN"`,
+`Adw.AboutDialog`: `application_name="Amnezia VPN"`,
 `application_icon="org.amnezia.vpn"`, `version=__version__`,
 `developer_name="mrcook1e"`, `license_type=Gtk.License.MIT`,
-`website="https://github.com/mrcook1e-ai/amneziette"`,
-`issue_url="https://github.com/mrcook1e-ai/amneziette/issues"`.
+`website="https://github.com/mrcook1e-ai/amneziavpn-adwaita"`,
+`issue_url="https://github.com/mrcook1e-ai/amneziavpn-adwaita/issues"`.
 
 `set_debug_info()` — сводка окружения, у диалога для неё есть встроенная
 кнопка копирования:
 
 ```
-AmneziaVPN 0.2.1
+Amnezia VPN 0.2.1
 Python 3.14.7
 GTK 4.x.y / libadwaita 1.x.y
 amneziawg-tools: v3.1.20260812  (или "not found")

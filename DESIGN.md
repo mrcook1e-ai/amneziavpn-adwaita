@@ -1,7 +1,7 @@
-# AmneziaVPN GTK4 / Libadwaita Design Contract
+# Amnezia VPN GTK4 / Libadwaita Design Contract
 
 ## 1. Visual Language & Adaptive Tokens
-AmneziaVPN is designed as a native GNOME / GTK4 application using Libadwaita primitives.
+Amnezia VPN is designed as a native GNOME / GTK4 application using Libadwaita primitives.
 All visual styling strictly relies on Libadwaita semantic theme variables to support light and dark system themes adaptively:
 - **Window background & foreground**: `@window_bg_color`, `@window_fg_color`
 - **Accent actions**: `@accent_color`, `@accent_bg_color`, `@accent_fg_color`

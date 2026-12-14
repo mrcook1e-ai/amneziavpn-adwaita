@@ -1,4 +1,4 @@
-# AmneziaVPN — allow the helper to run as root without password prompt.
+# Amnezia VPN — allow the helper to run as root without password prompt.
 # Installed to /etc/sudoers.d/amnezia-vpn by the RPM or install-system.sh.
 # The helper binary validates all input; only explicit sub-commands are accepted.
 all ALL=(root) NOPASSWD: /usr/libexec/amnezia-vpn-helper

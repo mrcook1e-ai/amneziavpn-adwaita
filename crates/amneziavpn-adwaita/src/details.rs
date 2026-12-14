@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use amnezia_adwaita_core::{Profile, awg_version_label, parse_conf_fields};
+use amneziavpn_adwaita_core::{Profile, awg_version_label, parse_conf_fields};
 use gtk4 as gtk;
 use gtk4::glib;
 use libadwaita as adw;

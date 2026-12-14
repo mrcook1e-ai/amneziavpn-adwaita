@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::profile::Profile;
 
-pub const APP_DIR_NAME: &str = "amnezia-adwaita";
-pub const LEGACY_DIR_NAME: &str = "amneziette";
+pub const APP_DIR_NAME: &str = "amneziavpn-adwaita";
 
 fn xdg_config_base() -> io::Result<PathBuf> {
     if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
@@ -37,25 +36,18 @@ pub fn save(profiles: &[Profile]) -> io::Result<()> {
     save_to_base(&base, profiles)
 }
 
-/// Load profiles from an explicit XDG config base directory, falling back to legacy `amneziette`.
+/// Load profiles from an explicit XDG config base directory.
 pub fn load_from_base(base: &Path) -> io::Result<Vec<Profile>> {
-    let primary = base.join(APP_DIR_NAME).join("profiles.json");
-    let path = if primary.exists() {
-        primary
-    } else {
-        let legacy = base.join(LEGACY_DIR_NAME).join("profiles.json");
-        if legacy.exists() {
-            legacy
-        } else {
-            return Ok(Vec::new());
-        }
-    };
+    let path = base.join(APP_DIR_NAME).join("profiles.json");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
 
     let raw = fs::read_to_string(&path)?;
     serde_json::from_str(&raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-/// Atomically save profiles under `<base>/amnezia-adwaita/profiles.json` with `0o600` permissions.
+/// Atomically save profiles under `<base>/amneziavpn-adwaita/profiles.json` with `0o600` permissions.
 pub fn save_to_base(base: &Path, profiles: &[Profile]) -> io::Result<()> {
     let dir = base.join(APP_DIR_NAME);
     fs::create_dir_all(&dir)?;
@@ -125,30 +117,26 @@ mod tests {
     }
 
     #[test]
-    fn load_falls_back_to_legacy_amneziette_and_prefers_new_path() {
+    fn save_overwrites_existing_profiles_atomically() {
         let dir = tempdir().expect("tempdir");
-        let legacy_dir = dir.path().join(LEGACY_DIR_NAME);
-        fs::create_dir_all(&legacy_dir).expect("create legacy dir");
-        fs::write(
-            legacy_dir.join("profiles.json"),
-            r#"[{"name":"Legacy","host":"1.2.3.4","port":51820,"dns":["9.9.9.9",""],"conf":"c"}]"#,
-        )
-        .expect("write legacy");
+        let first = Profile {
+            name: "First".into(),
+            host: "1.2.3.4".into(),
+            ..Default::default()
+        };
+        save_to_base(dir.path(), &[first]).expect("save first");
+        assert_eq!(load_from_base(dir.path()).expect("load first")[0].name, "First");
 
-        let loaded = load_from_base(dir.path()).expect("load legacy");
-        assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].name, "Legacy");
-
-        let modern = Profile {
-            name: "Modern".into(),
+        let updated = Profile {
+            name: "Updated".into(),
             host: "5.6.7.8".into(),
             ..Default::default()
         };
-        save_to_base(dir.path(), &[modern]).expect("save modern");
+        save_to_base(dir.path(), &[updated]).expect("save updated");
 
-        let loaded_modern = load_from_base(dir.path()).expect("load modern");
-        assert_eq!(loaded_modern.len(), 1);
-        assert_eq!(loaded_modern[0].name, "Modern");
+        let loaded = load_from_base(dir.path()).expect("load updated");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "Updated");
     }
 
     #[test]

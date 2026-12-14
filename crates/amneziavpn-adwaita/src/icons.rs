@@ -97,15 +97,15 @@ const BRAND_SYMBOLIC_SVG: &str =
 
 fn icon_cache_root() -> PathBuf {
     if let Some(dir) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(dir).join("amnezia-adwaita").join("icons");
+        return PathBuf::from(dir).join("amneziavpn-adwaita").join("icons");
     }
     if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(home)
             .join(".cache")
-            .join("amnezia-adwaita")
+            .join("amneziavpn-adwaita")
             .join("icons");
     }
-    std::env::temp_dir().join("amnezia-adwaita-icons")
+    std::env::temp_dir().join("amneziavpn-adwaita-icons")
 }
 
 /// Register the embedded Adwaita-weighted Tabler symbolic icons with GTK4's default `IconTheme`.

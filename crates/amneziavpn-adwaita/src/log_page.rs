@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use amnezia_adwaita_core::log::{self, LogRecord};
+use amneziavpn_adwaita_core::log::{self, LogRecord};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 
@@ -146,7 +146,7 @@ impl LogPage {
 
         // Subtle footer hint for kernel/helper logs
         let hint = gtk::Label::builder()
-            .label("Helper & split-routing logs: journalctl -t amnezia-adwaita")
+            .label("Helper & split-routing logs: journalctl -t amneziavpn-adwaita")
             .xalign(0.0)
             .selectable(true)
             .css_classes(["caption", "dim-label", "monospace"])

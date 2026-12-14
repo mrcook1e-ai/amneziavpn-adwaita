@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use amnezia_adwaita_core::probe::DNS_PRESETS;
-use amnezia_adwaita_core::{Profile, SplitMode, parse_amnezia_json};
+use amneziavpn_adwaita_core::probe::DNS_PRESETS;
+use amneziavpn_adwaita_core::{Profile, SplitMode, parse_amnezia_json};
 use gtk4 as gtk;
 use gtk4::{gio, glib};
 use libadwaita as adw;

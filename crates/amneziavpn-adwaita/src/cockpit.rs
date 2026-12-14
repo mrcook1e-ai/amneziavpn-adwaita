@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use amnezia_adwaita_core::{
+use amneziavpn_adwaita_core::{
     Profile, TunnelStatus, awg_version_label, parse_conf_fields, probe,
 };
 use gtk4 as gtk;
@@ -600,9 +600,9 @@ impl Cockpit {
 
         // Update routing & kill switch chips even while busy
         let mode_label = match profile.split_mode {
-            amnezia_adwaita_core::SplitMode::All => "Full tunnel",
-            amnezia_adwaita_core::SplitMode::Whitelist => "Whitelist",
-            amnezia_adwaita_core::SplitMode::Blacklist => "Blacklist",
+            amneziavpn_adwaita_core::SplitMode::All => "Full tunnel",
+            amneziavpn_adwaita_core::SplitMode::Whitelist => "Whitelist",
+            amneziavpn_adwaita_core::SplitMode::Blacklist => "Blacklist",
         };
         self.w_routing_lbl.set_label(mode_label);
 

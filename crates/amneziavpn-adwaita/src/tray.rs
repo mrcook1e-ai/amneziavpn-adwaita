@@ -45,7 +45,7 @@ impl TrayHandle {
         match tray.spawn() {
             Ok(handle) => Some(Self { handle }),
             Err(err) => {
-                amnezia_adwaita_core::log::warn(
+                amneziavpn_adwaita_core::log::warn(
                     "tray.unavailable",
                     &[("error", serde_json::json!(err.to_string()))],
                 );
@@ -132,7 +132,7 @@ impl Tray for AmneziaTray {
     }
 
     fn title(&self) -> String {
-        "AmneziaVPN".to_string()
+        "Amnezia VPN".to_string()
     }
 
     fn icon_name(&self) -> String {
@@ -289,7 +289,7 @@ impl Tray for AmneziaTray {
         let tx_open = self.tx.clone();
         items.push(
             StandardItem {
-                label: "Open AmneziaVPN".to_string(),
+                label: "Open Amnezia VPN".to_string(),
                 activate: Box::new(move |_| {
                     let _ = tx_open.try_send(TrayAction::Open);
                 }),
@@ -474,7 +474,7 @@ mod tests {
                 "Connected 1m 30s",
                 "Servers",
                 "● Disconnect",
-                "Open AmneziaVPN",
+                "Open Amnezia VPN",
                 "Quit",
             ]
         );

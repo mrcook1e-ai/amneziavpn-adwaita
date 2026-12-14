@@ -46,6 +46,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --title "AmneziaVPN ${GITHUB_REF_NAME#v}" \
+            --title "Amnezia VPN ${GITHUB_REF_NAME#v}" \
             --notes-file release-notes.md \
             $(find dist/rpm -name '*.rpm' -print)

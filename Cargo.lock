@@ -18,10 +18,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "amnezia-adwaita"
+name = "amneziavpn-adwaita"
 version = "0.4.0"
 dependencies = [
- "amnezia-adwaita-core",
+ "amneziavpn-adwaita-core",
  "async-channel",
  "gtk4",
  "ksni",
@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "amnezia-adwaita-core"
+name = "amneziavpn-adwaita-core"
 version = "0.4.0"
 dependencies = [
  "base64",

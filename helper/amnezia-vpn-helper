@@ -1,5 +1,5 @@
 #!/bin/bash
-# Privileged helper for AmneziaVPN. Invoked via sudo -n — runs as root.
+# Privileged helper for Amnezia VPN. Invoked via sudo -n — runs as root.
 # Validates input and proxies to awg-quick / writes .conf + optional scripts.
 set -euo pipefail
 

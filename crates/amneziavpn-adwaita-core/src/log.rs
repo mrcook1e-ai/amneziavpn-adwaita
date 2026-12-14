@@ -6,7 +6,7 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-const APP_DIR_NAME: &str = "amnezia-adwaita";
+const APP_DIR_NAME: &str = "amneziavpn-adwaita";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogRecord {
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn write_tail_and_clear_roundtrip() {
         let dir = tempdir().expect("tempdir");
-        let path = dir.path().join("amnezia-adwaita").join("log.jsonl");
+        let path = dir.path().join("amneziavpn-adwaita").join("log.jsonl");
 
         assert!(tail_from(&path, 10).is_empty());
 

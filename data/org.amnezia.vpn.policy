@@ -3,7 +3,7 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>AmneziaVPN</vendor>
+  <vendor>Amnezia VPN</vendor>
   <icon_name>org.amnezia.vpn</icon_name>
 
   <action id="org.amnezia.vpn.manage">

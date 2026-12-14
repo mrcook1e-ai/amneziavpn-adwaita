@@ -1,4 +1,4 @@
-# AmneziaVPN (amnezia-adwaita)
+# Amnezia VPN (`amneziavpn-adwaita`)
 
 GTK4 + libadwaita клиент для AmneziaWG на Rust. Linux-only, тонкая обёртка над `awg-quick`.
 
@@ -9,7 +9,7 @@ GTK4 + libadwaita клиент для AmneziaWG на Rust. Linux-only, тонк�
 - Connect / Disconnect через privileged helper (`sudo -n` / Polkit)
 - Прямой опрос статуса туннеля и счётчиков трафика из sysfs
 - Нативный D-Bus трей (`StatusNotifierItem` через `ksni`, без GTK3 и `libayatana-appindicator`)
-- Хранение профилей в `~/.config/amnezia-adwaita/profiles.json` (с автоматическим чтением legacy `~/.config/amneziette/profiles.json` при отсутствии нового файла)
+- Хранение профилей в `~/.config/amneziavpn-adwaita/profiles.json`
 
 ## Установка (Fedora RPM)
 
@@ -78,7 +78,7 @@ packaging/build-rpm
 
 ## Архитектура
 
-- `crates/amnezia-adwaita-core` — декодер `vpn://…`, парсер конфигов, хранилище профилей, логирование, preflight и управление туннелем через helper/sysfs
-- `crates/amnezia-adwaita` — GTK4 / libadwaita GUI и нативный D-Bus трей (`ksni`)
+- `crates/amneziavpn-adwaita-core` — декодер `vpn://…`, парсер конфигов, хранилище профилей, логирование, preflight и управление туннелем через helper/sysfs
+- `crates/amneziavpn-adwaita` — GTK4 / libadwaita GUI и нативный D-Bus трей (`ksni`)
 - `helper/amnezia-vpn-helper` — privileged root helper для `awg-quick` и маршрутизации
 - `packaging/amnezia-vpn.spec` — Fedora RPM spec

@@ -2,8 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use amnezia_adwaita_core::profile::{HeaderVal, Profile, SplitMode};
-use amnezia_adwaita_core::{log, store};
+use amneziavpn_adwaita_core::profile::{HeaderVal, Profile, SplitMode};
+use amneziavpn_adwaita_core::{log, store};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 use gtk4::{gio, glib, graphene, gsk};
@@ -140,7 +140,7 @@ fn render_window_to_png(win: &adw::ApplicationWindow, path: &PathBuf) {
 fn capture_ui_screenshots() {
     let out_dir = PathBuf::from(
         std::env::var("AMZ_SCREENSHOT_DIR")
-            .unwrap_or_else(|_| "/tmp/amnezia-adwaita-screenshots".into()),
+            .unwrap_or_else(|_| "/tmp/amneziavpn-adwaita-screenshots".into()),
     );
     fs::create_dir_all(&out_dir).expect("create screenshot dir");
 
